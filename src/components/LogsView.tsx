@@ -6,6 +6,10 @@ function percent(pwm: number): number {
   return Math.round((pwm / PWM_MAX) * 100);
 }
 
+function formatFeedDate(timestamp: string): string {
+  return new Date(timestamp).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+}
+
 export function LogsView() {
   const snapshot = useFeederSnapshot();
 
@@ -15,22 +19,29 @@ export function LogsView() {
         <div className="panel-heading">
           <div>
             <h2 id="feed-history-heading">Feed history</h2>
-            <p className="panel-subtitle">Feeds from the app, schedules and Button A, saved in this browser.</p>
+            <p className="panel-subtitle">Saved in this browser</p>
           </div>
-          <strong>{snapshot.feedLogs.length} feeds</strong>
+          <span className="count">{snapshot.feedLogs.length}</span>
         </div>
         {snapshot.feedLogs.length === 0 ? (
-          <div className="empty-state"><strong>No feed history</strong><span>Feed logs appear after a completion response.</span></div>
+          <div className="empty-state"><strong>No feed history</strong><span>Feeds from the app, schedules and Button A appear here.</span></div>
         ) : (
-          <div className="log-list" role="list">
+          <ul className="row-list">
             {snapshot.feedLogs.map((feed) => (
-              <article className="log-row" role="listitem" key={feed.id}>
-                <div className="log-row-heading"><time dateTime={feed.timestamp}>{new Date(feed.timestamp).toLocaleString()}</time><span className={feed.success ? "result result--success" : "result result--danger"}>{feed.success ? "OK" : "FAIL"}</span></div>
-                <div className="log-values"><span>{Math.round(feed.feedMs / 1000)}s</span><span>Auger {percent(feed.augerSpeed)}%</span><span>Spread {percent(feed.impellerSpeed)}%</span></div>
+              <li className="row row--stacked" key={feed.id}>
+                <div className="row-line">
+                  <time dateTime={feed.timestamp}>{formatFeedDate(feed.timestamp)}</time>
+                  <span className={feed.success ? "result" : "result result--danger"}>{feed.success ? "Done" : "Failed"}</span>
+                </div>
+                <div className="log-values">
+                  <span>{Math.round(feed.feedMs / 1000)}s</span>
+                  <span>Auger {percent(feed.augerSpeed)}%</span>
+                  <span>Spread {percent(feed.impellerSpeed)}%</span>
+                </div>
                 {feed.errorMessage ? <p className="error-copy">{feed.errorMessage}</p> : null}
-              </article>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </section>
     </div>

@@ -55,8 +55,7 @@ afterEach(() => {
 describe("ControlsView", () => {
   it("keeps FEED unavailable while disconnected", () => {
     const store = renderControls(new ViewTransport());
-    expect(screen.getByRole("button", { name: "FEED" })).toBeDisabled();
-    expect(screen.getByText(/controls are unavailable/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Feed" })).toBeDisabled();
     store.dispose();
   });
 
@@ -69,7 +68,7 @@ describe("ControlsView", () => {
     fireEvent.change(screen.getByLabelText("Feed speed"), { target: { value: "80" } });
     fireEvent.change(screen.getByLabelText("Spread speed"), { target: { value: "60" } });
     fireEvent.change(screen.getByLabelText("Feed duration"), { target: { value: "2.5" } });
-    fireEvent.click(screen.getByRole("button", { name: "FEED" }));
+    fireEvent.click(screen.getByRole("button", { name: "Feed" }));
 
     await waitFor(() => expect(transport.commands).toHaveLength(1));
     expect(transport.commands[0]).toMatchObject({
@@ -92,7 +91,7 @@ describe("ControlsView", () => {
       await store.startConnection();
     });
     fireEvent.click(screen.getByRole("button", { name: /clear jam/i }));
-    expect(screen.getByText(/run the unclog sequence/i)).toBeInTheDocument();
+    expect(screen.getByText(/reverse to clear the jam/i)).toBeInTheDocument();
     expect(transport.commands).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Confirm clear jam" }));
     await waitFor(() => expect(transport.commands[0]?.action).toBe("clear_jam"));

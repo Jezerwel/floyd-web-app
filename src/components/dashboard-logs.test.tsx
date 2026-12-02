@@ -108,7 +108,7 @@ describe("LogsView", () => {
       });
     });
     expect(screen.getByRole("heading", { name: "Feed history" })).toBeInTheDocument();
-    expect(screen.getByText("OK")).toBeInTheDocument();
+    expect(screen.getByText("Done")).toBeInTheDocument();
     expect(screen.getByText("Auger 75%")).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /sensor/i })).not.toBeInTheDocument();
     store.dispose();

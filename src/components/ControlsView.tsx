@@ -56,18 +56,11 @@ export function ControlsView() {
 
   return (
     <div className="view-stack">
-      {!snapshot.isConnected ? (
-        <StatusBanner tone="warning">Disconnected — controls are unavailable.</StatusBanner>
-      ) : null}
-      {snapshot.lastCommandError ? <StatusBanner tone="error">{snapshot.lastCommandError}</StatusBanner> : null}
       {isFeeding ? <StatusBanner tone="info">{motorLabel(snapshot.deviceData.motorState)}</StatusBanner> : null}
 
       <section className="panel control-panel" aria-labelledby="speed-heading">
         <div className="panel-heading">
-          <div>
-            <h2 id="speed-heading">Motor settings</h2>
-            <p className="panel-subtitle">Choose the output before starting a feed.</p>
-          </div>
+          <h2 id="speed-heading">Feed settings</h2>
         </div>
         <div className="control-grid">
           <label className="field field--range">
@@ -125,14 +118,15 @@ export function ControlsView() {
       </section>
 
       <section className="action-row" aria-label="Feed actions">
-        <button type="button" className="button button--primary button--large" onClick={sendFeed} disabled={!snapshot.isConnected || isFeeding}>
-          FEED
-        </button>
         {isFeeding ? (
           <button type="button" className="button button--danger button--large" onClick={() => void store.stopFeed()}>
-            STOP
+            Stop
           </button>
-        ) : null}
+        ) : (
+          <button type="button" className="button button--primary button--large" onClick={sendFeed} disabled={!snapshot.isConnected}>
+            Feed
+          </button>
+        )}
         {!confirmClearJam ? (
           <button
             type="button"
@@ -140,13 +134,15 @@ export function ControlsView() {
             onClick={() => setConfirmClearJam(true)}
             disabled={!snapshot.isConnected}
           >
-            CLEAR JAM
+            Clear jam
           </button>
         ) : (
           <div className="confirm-box" role="group" aria-label="Confirm clear jam">
-            <span>Run the unclog sequence?</span>
-            <button type="button" className="button button--warning" onClick={sendClearJam}>Confirm clear jam</button>
-            <button type="button" className="button button--quiet" onClick={() => setConfirmClearJam(false)}>Cancel</button>
+            <span>Run the auger in reverse to clear the jam?</span>
+            <div className="confirm-actions">
+              <button type="button" className="button button--quiet" onClick={() => setConfirmClearJam(false)}>Cancel</button>
+              <button type="button" className="button button--warning" onClick={sendClearJam}>Confirm clear jam</button>
+            </div>
           </div>
         )}
       </section>

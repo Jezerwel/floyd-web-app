@@ -22,8 +22,7 @@ test("loads the dashboard and navigates the accessible shell", async ({ page }) 
   await page.getByRole("link", { name: "Controls" }).click();
   await expect(page).toHaveURL(/#controls$/);
   await expect(page.getByRole("heading", { name: "Controls" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "FEED", exact: true })).toBeDisabled();
-  await expect(page.getByText(/Wi.?Fi credentials are not collected/i)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Feed", exact: true })).toBeDisabled();
   await page.getByRole("link", { name: "Logs" }).focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#logs$/);
@@ -76,6 +75,4 @@ test("explains the unsupported Bluetooth boundary", async ({ page }) => {
 
   await expect(page.getByRole("button", { name: "Connect feeder" })).toBeDisabled();
   await expect(page.getByText(/does not support Web Bluetooth/i)).toBeVisible();
-  await expect(page.getByText(/raw MQTT/i)).toBeVisible();
-  await expect(page.getByText(/credentials are not collected/i)).toBeVisible();
 });

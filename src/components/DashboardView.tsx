@@ -27,7 +27,7 @@ function speedPercent(pwm: number | undefined): string {
 }
 
 function formatFeedDate(timestamp: string): string {
-  return new Date(timestamp).toLocaleString();
+  return new Date(timestamp).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 }
 
 export function DashboardView() {
@@ -36,8 +36,8 @@ export function DashboardView() {
   const data = snapshot.isConnected ? snapshot.deviceData : {};
   const activeMotor = data.motorState !== undefined && data.motorState !== "idle";
   const motors = [
-    { name: "Auger", detail: "Feed motor", direction: data.augerDirection, speed: data.augerSpeed },
-    { name: "Impeller", detail: "Spread motor", direction: data.impellerDirection, speed: data.impellerSpeed },
+    { name: "Auger", direction: data.augerDirection, speed: data.augerSpeed },
+    { name: "Impeller", direction: data.impellerDirection, speed: data.impellerSpeed },
   ];
   const buttons = [
     { name: "Button A", role: "feed", pressed: data.buttonAPressed },
@@ -48,44 +48,42 @@ export function DashboardView() {
     <div className="view-stack">
       {snapshot.wasConnected && !snapshot.isConnected ? (
         <StatusBanner tone={snapshot.connectionState === "error" ? "error" : "warning"}>
-          {snapshot.connectionState === "scanning" ? "Connection lost — reconnecting…" : "Connection lost."}
+          {snapshot.connectionState === "scanning" ? "Connection lost. Reconnecting…" : "Connection lost."}
         </StatusBanner>
       ) : null}
 
-      <section className="metric-grid" aria-label="Feeder status">
-        <MetricCard
-          label="Motor status"
-          value={snapshot.isConnected ? motorLabel(data.motorState) : "--"}
-          detail={activeMotor ? "Sequence running" : snapshot.isConnected ? "Ready for a manual feed" : "Connect to see live status"}
-          tone={activeMotor ? "primary" : "neutral"}
-        />
-        {motors.map((motor) => {
-          const running = motor.direction === "forward" || motor.direction === "reverse";
-          return (
+      <section className="panel" aria-labelledby="status-heading">
+        <div className="panel-heading">
+          <h2 id="status-heading">Live status</h2>
+          <button type="button" className="button button--quiet button--small" onClick={() => void store.requestSensorData()} disabled={!snapshot.isConnected}>
+            Refresh
+          </button>
+        </div>
+        <div className="metric-grid">
+          <MetricCard
+            label="Motors"
+            value={snapshot.isConnected ? motorLabel(data.motorState) : "--"}
+            tone={activeMotor ? "active" : "neutral"}
+          />
+          {motors.map((motor) => (
             <MetricCard
               key={motor.name}
               ariaLabel={`${motor.name} motor`}
               label={motor.name}
               value={motor.direction ? DIRECTION_LABELS[motor.direction] : "--"}
-              detail={`${motor.detail} · speed ${speedPercent(motor.speed)}`}
-              tone={motor.direction === "reverse" ? "warning" : running ? "primary" : "neutral"}
+              detail={speedPercent(motor.speed)}
+              tone={motor.direction === "reverse" ? "warning" : motor.direction === "forward" ? "active" : "neutral"}
             />
-          );
-        })}
-      </section>
-
-      <section className="panel" aria-labelledby="buttons-heading">
-        <div className="panel-heading">
-          <div>
-            <h2 id="buttons-heading">Feeder buttons</h2>
-            <p className="panel-subtitle">Button A starts or stops a feed. Button B clears a jam.</p>
-          </div>
+          ))}
         </div>
-        <div className="log-list">
+        <div className="button-states">
           {buttons.map((button) => (
-            <div className="log-row log-row-heading" role="group" aria-label={`${button.name} (${button.role})`} key={button.name}>
-              <strong>{button.name} · {button.role}</strong>
-              <span className={button.pressed ? "result result--success" : "result"}>
+            <div className="button-state" role="group" aria-label={`${button.name} (${button.role})`} key={button.name}>
+              <span>
+                <strong>{button.name}</strong>
+                <span className="muted-copy">{button.role}</span>
+              </span>
+              <span className={button.pressed ? "state-pill state-pill--on" : "state-pill"}>
                 {button.pressed === undefined ? "--" : button.pressed ? "Pressed" : "Released"}
               </span>
             </div>
@@ -95,25 +93,20 @@ export function DashboardView() {
 
       <section className="panel" aria-labelledby="recent-feed-heading">
         <div className="panel-heading">
-          <div>
-            <h2 id="recent-feed-heading">Recent feeds</h2>
-            <p className="panel-subtitle">Feed completions saved in this browser.</p>
-          </div>
-          <button type="button" className="button button--quiet" onClick={() => void store.requestSensorData()} disabled={!snapshot.isConnected}>
-            Refresh
-          </button>
+          <h2 id="recent-feed-heading">Recent feeds</h2>
+          {snapshot.feedLogs.length > 3 ? <a className="inline-link" href="#logs">All feeds</a> : null}
         </div>
         {snapshot.feedLogs.length === 0 ? (
-          <div className="empty-state"><strong>No feed history</strong><span>Completed feeds will appear here.</span></div>
+          <div className="empty-state"><strong>No feeds yet</strong><span>Completed feeds appear here.</span></div>
         ) : (
-          <div className="feed-list" role="list">
+          <ul className="row-list">
             {snapshot.feedLogs.slice(0, 3).map((feed) => (
-              <div className="feed-row" role="listitem" key={feed.id}>
-                <div><strong>{feed.success ? "Feed completed" : "Feed failed"}</strong><time dateTime={feed.timestamp}>{formatFeedDate(feed.timestamp)}</time></div>
-                <span className={feed.success ? "result result--success" : "result result--danger"}>{feed.success ? "OK" : "FAIL"}</span>
-              </div>
+              <li className="row" key={feed.id}>
+                <time dateTime={feed.timestamp}>{formatFeedDate(feed.timestamp)}</time>
+                <span className={feed.success ? "result" : "result result--danger"}>{feed.success ? "Done" : "Failed"}</span>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </section>
     </div>

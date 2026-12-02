@@ -3,6 +3,7 @@ import type { WebBluetoothTransportOptions } from "./web-bluetooth";
 import { WebBluetoothTransport } from "./web-bluetooth";
 import type { FeederTransport } from "./transport";
 import { nativeBluetooth } from "./native-bluetooth";
+import { DemoTransport } from "./demo-transport";
 
 export interface WifiAvailability {
   available: false;
@@ -19,6 +20,9 @@ export function getWifiAvailability(): WifiAvailability {
 export function createDefaultTransport(
   options: WebBluetoothTransportOptions = {},
 ): FeederTransport {
+  if (import.meta.env.DEV && typeof location !== "undefined" && new URLSearchParams(location.search).has("demo")) {
+    return new DemoTransport();
+  }
   if (Capacitor.getPlatform() === "ios" && Capacitor.isNativePlatform()) {
     return new WebBluetoothTransport({ bluetooth: nativeBluetooth, secureContext: true, ...options });
   }

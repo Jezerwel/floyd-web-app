@@ -150,20 +150,20 @@ function ScheduleEditor({ snapshot }: { snapshot: FeederSnapshot }) {
         <div className="panel-heading">
           <div>
             <h2 id="schedule-list-heading">Feeding schedule</h2>
-            <p className="panel-subtitle">Up to 10 schedules are stored on the feeder.</p>
+            <p className="panel-subtitle">Stored on the feeder, up to 10</p>
           </div>
           <button type="button" className="button button--primary" onClick={openAdd} disabled={!canEdit}>Add schedule</button>
         </div>
 
-        {saving ? <p role="status">Saving schedules…</p> : null}
+        {saving ? <p className="empty-inline" role="status">Saving schedules…</p> : null}
         {!snapshot.isConnected ? (
-          <p>Connect to a feeder to view its schedules.</p>
+          <p className="empty-inline">Connect to a feeder to see its schedules.</p>
         ) : loading ? (
-          <p role="status">Loading schedules…</p>
+          <p className="empty-inline" role="status">Loading schedules…</p>
         ) : snapshot.scheduleState === "error" && snapshot.schedules.length === 0 ? null : snapshot.schedules.length === 0 ? (
           <div className="empty-state">
             <strong>No schedules</strong>
-            <span>Add a time and at least one weekday to begin.</span>
+            <span>Add a time and at least one day.</span>
           </div>
         ) : (
           <div className="schedule-list">
@@ -176,7 +176,7 @@ function ScheduleEditor({ snapshot }: { snapshot: FeederSnapshot }) {
                       <h3>{schedule.label}</h3>
                       <p className="schedule-time">{formatTimeDisplay(schedule.time)}</p>
                     </div>
-                    <div className="weekday-list" aria-label={`Runs on ${schedule.daysOfWeek}`}>
+                    <div className="weekday-list" role="img" aria-label={`Runs on ${DAY_LABELS.filter((_, index) => days[index]).join(", ") || "no days"}`}>
                       {days.map((selected, index) => (
                         <span className={selected ? "weekday weekday--selected" : "weekday"} key={DAY_LABELS[index]}>
                           {DAY_LABELS[index].slice(0, 2)}
@@ -229,10 +229,7 @@ function ScheduleEditor({ snapshot }: { snapshot: FeederSnapshot }) {
         >
           <form className="modal-form" onSubmit={(event) => void saveSchedule(event)}>
             <div className="modal-heading">
-              <div>
-                <h2 id="schedule-dialog-title">{draft.isNew ? "New schedule" : "Edit schedule"}</h2>
-                <p className="panel-subtitle">The feeder will receive the complete schedule list.</p>
-              </div>
+              <h2 id="schedule-dialog-title">{draft.isNew ? "New schedule" : "Edit schedule"}</h2>
               <button type="button" className="icon-button" onClick={closeDialog} aria-label="Close schedule dialog" disabled={saving}>×</button>
             </div>
             {snapshot.scheduleError ? (
@@ -278,16 +275,17 @@ function ScheduleEditor({ snapshot }: { snapshot: FeederSnapshot }) {
               />
             </label>
             <fieldset className="field weekday-fieldset" disabled={saving}>
-              <legend>Days of the week</legend>
+              <legend>Days</legend>
               <div className="day-checkboxes">
                 {DAY_LABELS.map((day, index) => (
-                  <label key={day}>
+                  <label className="day-chip" key={day}>
                     <input
                       type="checkbox"
+                      aria-label={day}
                       checked={daysStringToFlags(form.daysOfWeek)[index]}
                       onChange={() => toggleDay(index)}
                     />
-                    <span>{day}</span>
+                    <span aria-hidden="true">{day.slice(0, 3)}</span>
                   </label>
                 ))}
               </div>

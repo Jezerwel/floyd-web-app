@@ -1,44 +1,18 @@
 import type { PropsWithChildren } from "react";
 import { navigate, useHashRoute, type AppRoute } from "@/hooks/use-hash-route";
-import { useFeederSnapshot } from "@/state/feeder-context";
 import { ConnectionPanel } from "./ConnectionPanel";
+import { NavIcon } from "./NavIcon";
 
-const ROUTE_META: Record<AppRoute, { label: string; description: string }> = {
-  dashboard: {
-    label: "Dashboard",
-    description: "Live feeder status and recent activity.",
-  },
-  controls: {
-    label: "Controls",
-    description: "Run a feed or stop the motor safely.",
-  },
-  schedule: {
-    label: "Schedule",
-    description: "Choose when the feeder runs automatically.",
-  },
-  logs: {
-    label: "Logs",
-    description: "Review feed history.",
-  },
-};
-
-const NAV_ITEMS: readonly { route: AppRoute; label: string; icon: string }[] = [
-  { route: "dashboard", label: "Dashboard", icon: "▦" },
-  { route: "controls", label: "Controls", icon: "⌁" },
-  { route: "schedule", label: "Schedule", icon: "◷" },
-  { route: "logs", label: "Logs", icon: "≡" },
+const NAV_ITEMS: readonly { route: AppRoute; label: string }[] = [
+  { route: "dashboard", label: "Dashboard" },
+  { route: "controls", label: "Controls" },
+  { route: "schedule", label: "Schedule" },
+  { route: "logs", label: "Logs" },
 ];
-
 
 export function AppShell({ children }: PropsWithChildren) {
   const route = useHashRoute();
-  const snapshot = useFeederSnapshot();
-  const meta = ROUTE_META[route];
-  const statusLabel = snapshot.isConnected
-    ? "Feeder online"
-    : snapshot.connectionState === "scanning" || snapshot.connectionState === "connecting"
-      ? "Connecting"
-      : "Feeder offline";
+  const label = NAV_ITEMS.find((item) => item.route === route)?.label ?? "Dashboard";
 
   return (
     <div className="app-shell">
@@ -63,38 +37,25 @@ export function AppShell({ children }: PropsWithChildren) {
               key={item.route}
               className={`nav-link ${route === item.route ? "nav-link--active" : ""}`}
               href={`#${item.route}`}
-              onClick={() => navigate(item.route)}
+              onClick={() => {
+                navigate(item.route);
+                // Each tab is a new screen: start it at the top, like a native tab bar.
+                window.scrollTo(0, 0);
+              }}
               aria-current={route === item.route ? "page" : undefined}
             >
-              <span className="nav-icon" aria-hidden="true">{item.icon}</span>
+              <NavIcon route={item.route} />
               <span>{item.label}</span>
             </a>
           ))}
         </nav>
-        <div className="sidebar-status" role="status" aria-live="polite">
-          <span className={`status-dot status-dot--${snapshot.isConnected ? "online" : "offline"}`} aria-hidden="true" />
-          <span>{statusLabel}</span>
-        </div>
       </aside>
 
-      <div className="shell-content">
-        <header className="topbar">
-          <div>
-            <p className="product-label">FLOYD FEEDER</p>
-            <p className="topbar-status" role="status" aria-live="polite">{statusLabel}</p>
-          </div>
-          {snapshot.chipId ? <span className="chip-id">{snapshot.chipId}</span> : null}
-        </header>
-        <main className="main-content">
-          <div className="page-heading">
-            <h1 id="main-content" tabIndex={-1}>{meta.label}</h1>
-            <p>{meta.description}</p>
-          </div>
-          <ConnectionPanel />
-          {children}
-        </main>
-
-      </div>
+      <main className="main-content">
+        <h1 id="main-content" className="page-title" tabIndex={-1}>{label}</h1>
+        <ConnectionPanel />
+        {children}
+      </main>
     </div>
   );
 }

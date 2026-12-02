@@ -74,7 +74,6 @@ describe("AppShell", () => {
       }),
     );
     expect(screen.getByText("This browser does not support Web Bluetooth.")).toBeInTheDocument();
-    expect(screen.getByText(/raw MQTT/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/wi-fi password/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/network name/i)).not.toBeInTheDocument();
     store.dispose();
