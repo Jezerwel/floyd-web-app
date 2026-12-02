@@ -3,6 +3,8 @@ import { useFeederSnapshot, useFeederStore } from "@/state/feeder-context";
 import { StatusBanner } from "./StatusBanner";
 
 const PWM_SCALE = 10.23;
+// The auger has no speed control in the UI; send the firmware default (75 %).
+const AUGER_SPEED_PWM = 768;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -21,8 +23,7 @@ function motorLabel(motorState: string | undefined): string {
 export function ControlsView() {
   const snapshot = useFeederSnapshot();
   const store = useFeederStore();
-  const [augerSpeed, setAugerSpeed] = useState(75);
-  const [impellerSpeed, setImpellerSpeed] = useState(100);
+  const [feedSpeed, setFeedSpeed] = useState(100);
   const [feedDuration, setFeedDuration] = useState(3);
   const [confirmClearJam, setConfirmClearJam] = useState(false);
   const isFeeding = snapshot.deviceData.motorState !== undefined && snapshot.deviceData.motorState !== "idle";
@@ -41,8 +42,8 @@ export function ControlsView() {
   function sendFeed(): void {
     if (!snapshot.isConnected || isFeeding) return;
     void store.startFeed({
-      augerSpeed: Math.round(augerSpeed * PWM_SCALE),
-      impellerSpeed: Math.round(impellerSpeed * PWM_SCALE),
+      augerSpeed: AUGER_SPEED_PWM,
+      impellerSpeed: Math.round(feedSpeed * PWM_SCALE),
       preSpinMs: 1500,
       feedMs: Math.round(feedDuration * 1000),
       postSpinMs: 1500,
@@ -71,28 +72,12 @@ export function ControlsView() {
                 min="0"
                 max="100"
                 step="1"
-                value={augerSpeed}
-                onChange={(event) => updateSpeed(setAugerSpeed, event.target.value)}
+                value={feedSpeed}
+                onChange={(event) => updateSpeed(setFeedSpeed, event.target.value)}
                 disabled={disabled}
                 aria-label="Feed speed"
               />
-              <output>{augerSpeed}%</output>
-            </div>
-          </label>
-          <label className="field field--range">
-            <span>Spread speed</span>
-            <div className="range-line">
-              <input
-                type="range"
-                min="0"
-                max="100"
-                step="1"
-                value={impellerSpeed}
-                onChange={(event) => updateSpeed(setImpellerSpeed, event.target.value)}
-                disabled={disabled}
-                aria-label="Spread speed"
-              />
-              <output>{impellerSpeed}%</output>
+              <output>{feedSpeed}%</output>
             </div>
           </label>
           <label className="field">

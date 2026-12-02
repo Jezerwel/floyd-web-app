@@ -35,8 +35,7 @@ export function LogsView() {
                 </div>
                 <div className="log-values">
                   <span>{Math.round(feed.feedMs / 1000)}s</span>
-                  <span>Auger {percent(feed.augerSpeed)}%</span>
-                  <span>Spread {percent(feed.impellerSpeed)}%</span>
+                  <span>Speed {percent(feed.impellerSpeed)}%</span>
                 </div>
                 {feed.errorMessage ? <p className="error-copy">{feed.errorMessage}</p> : null}
               </li>

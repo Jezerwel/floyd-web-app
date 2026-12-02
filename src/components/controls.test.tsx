@@ -66,7 +66,6 @@ describe("ControlsView", () => {
       await store.startConnection();
     });
     fireEvent.change(screen.getByLabelText("Feed speed"), { target: { value: "80" } });
-    fireEvent.change(screen.getByLabelText("Spread speed"), { target: { value: "60" } });
     fireEvent.change(screen.getByLabelText("Feed duration"), { target: { value: "2.5" } });
     fireEvent.click(screen.getByRole("button", { name: "Feed" }));
 
@@ -74,8 +73,8 @@ describe("ControlsView", () => {
     expect(transport.commands[0]).toMatchObject({
       action: "start_feed",
       parameters: {
-        augerSpeed: Math.round(80 * 10.23),
-        impellerSpeed: Math.round(60 * 10.23),
+        augerSpeed: 768,
+        impellerSpeed: Math.round(80 * 10.23),
         preSpinMs: 1500,
         feedMs: 2500,
         postSpinMs: 1500,

@@ -28,7 +28,7 @@ export function AppShell({ children }: PropsWithChildren) {
       </a>
       <aside className="sidebar" aria-label="Primary navigation">
         <a className="brand" href="#dashboard" aria-label="Floyd dashboard">
-          <span className="brand-mark" aria-hidden="true">F</span>
+          <img className="brand-mark" src="/icon-192.svg" alt="" width="32" height="32" />
           <span>Floyd</span>
         </a>
         <nav className="nav-list">
@@ -52,7 +52,10 @@ export function AppShell({ children }: PropsWithChildren) {
       </aside>
 
       <main className="main-content">
-        <h1 id="main-content" className="page-title" tabIndex={-1}>{label}</h1>
+        <div className="page-header">
+          <img className="page-logo" src="/icon-192.svg" alt="" width="36" height="36" />
+          <h1 id="main-content" className="page-title" tabIndex={-1}>{label}</h1>
+        </div>
         <ConnectionPanel />
         {children}
       </main>

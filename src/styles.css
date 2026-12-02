@@ -1,31 +1,33 @@
 /* ------------------------------------------------------------------ tokens */
 :root {
-  color-scheme: light dark;
-  --page: #f4f7f6;
+  color-scheme: light;
+  /* Blues from the Floyd logo (#1b1464, #1053a4, #00acff). */
+  --page: #f5f9fd;
   --surface: #ffffff;
-  --surface-muted: #eff3f2;
-  --ink: #12282c;
-  --muted: #5a6e71;
-  --line: #dde5e3;
-  --line-strong: #c3cfcc;
-  --primary: #0f766e;
-  --primary-hover: #115e59;
-  --primary-soft: #e3f3f0;
+  --surface-muted: #f0f5fb;
+  --ink: #13223a;
+  --muted: #5b6b82;
+  --line: #e0e8f2;
+  --line-strong: #c6d4e5;
+  --primary: #1053a4;
+  --primary-hover: #0c4485;
+  --primary-soft: #e8f2fc;
+  --accent: #00acff;
   --on-primary: #ffffff;
   --warning-ink: #8a5300;
-  --warning-soft: #fdf3e1;
-  --warning-line: #edd3a2;
+  --warning-soft: #fff6e6;
+  --warning-line: #f0d7a8;
   --danger: #b42318;
   --danger-solid: #b42318;
   --danger-hover: #912018;
-  --danger-soft: #fdefed;
-  --danger-line: #f1c7c2;
-  --info-ink: #175c7a;
-  --info-soft: #ecf5f9;
-  --info-line: #c2dcea;
-  --focus: #1d64d8;
-  --backdrop: rgb(16 40 44 / 0.42);
-  --shadow-sheet: 0 -8px 32px rgb(16 40 44 / 0.16);
+  --danger-soft: #fdf0ef;
+  --danger-line: #f3cbc6;
+  --info-ink: #0f5b8f;
+  --info-soft: #ebf6fe;
+  --info-line: #bfe0f7;
+  --focus: #0b6fd0;
+  --backdrop: rgb(19 34 58 / 0.36);
+  --shadow-sheet: 0 -8px 32px rgb(19 34 58 / 0.14);
 
   --radius-sm: 0.5rem;
   --radius-md: 0.75rem;
@@ -41,36 +43,6 @@
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page: #0b1416;
-    --surface: #111d20;
-    --surface-muted: #16252a;
-    --ink: #e4eeec;
-    --muted: #93a7a9;
-    --line: #213439;
-    --line-strong: #2e464c;
-    --primary: #2fb3a3;
-    --primary-hover: #45c6b6;
-    --primary-soft: #123430;
-    --on-primary: #032420;
-    --warning-ink: #f0c06a;
-    --warning-soft: #292011;
-    --warning-line: #4a391b;
-    --danger: #f28b80;
-    --danger-solid: #c8372d;
-    --danger-hover: #db4237;
-    --danger-soft: #2c1615;
-    --danger-line: #55241f;
-    --info-ink: #84c8e6;
-    --info-soft: #0f232c;
-    --info-line: #1e3f4d;
-    --focus: #79aefc;
-    --backdrop: rgb(0 0 0 / 0.6);
-    --shadow-sheet: 0 -8px 32px rgb(0 0 0 / 0.5);
-  }
 }
 
 /* ------------------------------------------------------------------ base */
@@ -198,14 +170,9 @@ input:disabled {
 }
 
 .brand-mark {
-  display: inline-grid;
-  width: 1.875rem;
-  height: 1.875rem;
-  place-items: center;
-  border-radius: var(--radius-sm);
-  color: var(--on-primary);
-  background: var(--primary);
-  font-size: 0.9375rem;
+  display: block;
+  width: 2rem;
+  height: 2rem;
 }
 
 .nav-list {
@@ -247,8 +214,21 @@ input:disabled {
   gap: 1rem;
 }
 
-.page-title {
+.page-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
   margin-bottom: 0.5rem;
+}
+
+.page-logo {
+  display: none;
+  flex: 0 0 auto;
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.page-title {
   font-size: 2rem;
   font-weight: 700;
   line-height: 1.15;
@@ -367,7 +347,8 @@ input:disabled {
 }
 
 .status-dot--online {
-  background: var(--primary);
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--primary-soft);
 }
 
 .status-dot--busy {
@@ -1020,6 +1001,10 @@ input:disabled {
 
   .brand {
     display: none;
+  }
+
+  .page-logo {
+    display: block;
   }
 
   .nav-list {
