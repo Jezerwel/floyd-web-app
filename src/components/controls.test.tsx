@@ -101,17 +101,13 @@ describe("ControlsView", () => {
     store.dispose();
   });
 
-  it("requires an inline confirmation before clearing a jam", async () => {
+  it("hides Clear jam until the feeder supports it", async () => {
     const transport = new ViewTransport();
     const store = renderControls(transport);
     await act(async () => {
       await store.startConnection();
     });
-    fireEvent.click(screen.getByRole("button", { name: /clear jam/i }));
-    expect(screen.getByText(/reverse to clear the jam/i)).toBeInTheDocument();
-    expect(transport.commands).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Confirm clear jam" }));
-    await waitFor(() => expect(transport.commands[0]?.action).toBe("clear_jam"));
+    expect(screen.queryByRole("button", { name: /clear jam/i })).not.toBeInTheDocument();
     store.dispose();
   });
 });

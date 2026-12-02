@@ -23,7 +23,6 @@ export function ControlsView() {
   const store = useFeederStore();
   const [feedSpeed, setFeedSpeed] = useState(100);
   const [feedDuration, setFeedDuration] = useState(3);
-  const [confirmClearJam, setConfirmClearJam] = useState(false);
   const isFeeding = snapshot.deviceData.motorState !== undefined && snapshot.deviceData.motorState !== "idle";
   const disabled = !snapshot.isConnected || isFeeding;
 
@@ -36,11 +35,6 @@ export function ControlsView() {
       feedMs: feedDuration * 1000,
       postSpinMs: 1500,
     });
-  }
-
-  function sendClearJam(): void {
-    setConfirmClearJam(false);
-    void store.clearJam();
   }
 
   return (
@@ -78,27 +72,6 @@ export function ControlsView() {
             <DurationWheel labelId="duration-label" value={feedDuration} disabled={disabled} onChange={setFeedDuration} />
           </div>
         </div>
-      </section>
-
-      <section className="action-row" aria-label="Feed actions">
-        {!confirmClearJam ? (
-          <button
-            type="button"
-            className="button button--warning button--large"
-            onClick={() => setConfirmClearJam(true)}
-            disabled={!snapshot.isConnected}
-          >
-            Clear jam
-          </button>
-        ) : (
-          <div className="confirm-box" role="group" aria-label="Confirm clear jam">
-            <span>Run the auger in reverse to clear the jam?</span>
-            <div className="confirm-actions">
-              <button type="button" className="button button--quiet" onClick={() => setConfirmClearJam(false)}>Cancel</button>
-              <button type="button" className="button button--warning" onClick={sendClearJam}>Confirm clear jam</button>
-            </div>
-          </div>
-        )}
       </section>
     </div>
   );
