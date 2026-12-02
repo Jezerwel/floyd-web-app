@@ -961,6 +961,10 @@ input:disabled {
   font-variant-numeric: tabular-nums;
 }
 
+.schedule-duration {
+  margin-left: 0.75rem;
+}
+
 .weekday-list {
   display: flex;
   flex-wrap: wrap;

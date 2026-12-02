@@ -8,6 +8,8 @@ import {
 } from "@/protocol";
 import { useFeederSnapshot, useFeederStore } from "@/state/feeder-context";
 import type { FeederSnapshot } from "@/state/feeder-store";
+import { DurationWheel } from "./DurationWheel";
+import { msToWheelSeconds } from "./feed-duration";
 import { StatusBanner } from "./StatusBanner";
 
 const DAY_LABELS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
@@ -16,6 +18,7 @@ interface ScheduleForm {
   label: string;
   time: string;
   daysOfWeek: string;
+  feedSeconds: number;
   enabled: boolean;
 }
 
@@ -23,6 +26,7 @@ const emptyForm: ScheduleForm = {
   label: "",
   time: "08:00",
   daysOfWeek: "",
+  feedSeconds: 3,
   enabled: true,
 };
 
@@ -54,6 +58,7 @@ function ScheduleEditor({ snapshot }: { snapshot: FeederSnapshot }) {
       label: schedule.label,
       time: schedule.time,
       daysOfWeek: schedule.daysOfWeek,
+      feedSeconds: msToWheelSeconds(schedule.feedMs),
       enabled: schedule.enabled,
     });
     setErrors([]);
@@ -88,7 +93,7 @@ function ScheduleEditor({ snapshot }: { snapshot: FeederSnapshot }) {
       augerSpeed: existing?.augerSpeed ?? 768,
       impellerSpeed: existing?.impellerSpeed ?? 1023,
       preSpinMs: existing?.preSpinMs ?? 1500,
-      feedMs: existing?.feedMs ?? 3000,
+      feedMs: form.feedSeconds * 1000,
       postSpinMs: existing?.postSpinMs ?? 1500,
       enabled: form.enabled,
     };
@@ -174,7 +179,10 @@ function ScheduleEditor({ snapshot }: { snapshot: FeederSnapshot }) {
                   <div className="schedule-main">
                     <div>
                       <h3>{schedule.label}</h3>
-                      <p className="schedule-time">{formatTimeDisplay(schedule.time)}</p>
+                      <p className="schedule-time">
+                        {formatTimeDisplay(schedule.time)}
+                        <span className="schedule-duration">{msToWheelSeconds(schedule.feedMs)} s feed</span>
+                      </p>
                     </div>
                     <div className="weekday-list" role="img" aria-label={`Runs on ${DAY_LABELS.filter((_, index) => days[index]).join(", ") || "no days"}`}>
                       {days.map((selected, index) => (
@@ -290,6 +298,15 @@ function ScheduleEditor({ snapshot }: { snapshot: FeederSnapshot }) {
                 ))}
               </div>
             </fieldset>
+            <div className="field field--wheel">
+              <span id="schedule-duration-label">Feed duration</span>
+              <DurationWheel
+                labelId="schedule-duration-label"
+                value={form.feedSeconds}
+                disabled={saving}
+                onChange={(feedSeconds) => setForm((current) => ({ ...current, feedSeconds }))}
+              />
+            </div>
             <label className="switch-label switch-label--form">
               <input type="checkbox" checked={form.enabled} disabled={saving} onChange={(event) => setForm((current) => ({ ...current, enabled: event.target.checked }))} />
               <span>Enabled</span>

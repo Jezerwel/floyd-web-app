@@ -1,10 +1,20 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { DeviceMessage, Schedule } from "@/protocol";
 import type { FeederTransport, TransportSupport } from "@/transport/transport";
 import { FeederStore } from "@/state/feeder-store";
 import { FeederStoreProvider } from "@/state/feeder-context";
 import { ScheduleView } from "./ScheduleView";
+
+// The wheel needs real layout to animate; stub it to its value contract: options + value in, onValueChange out.
+vi.mock("@ncdai/react-wheel-picker", () => ({
+  WheelPickerWrapper: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  WheelPicker: ({ options, value, onValueChange }: { options: { value: number }[]; value: number; onValueChange: (value: number) => void }) => (
+    <select aria-label="Feed duration" value={value} onChange={(event) => onValueChange(Number(event.target.value))}>
+      {options.map((option) => <option key={option.value} value={option.value}>{option.value}</option>)}
+    </select>
+  ),
+}));
 
 class ScheduleTransport implements FeederTransport {
   readonly kind = "bluetooth" as const;
@@ -75,6 +85,7 @@ describe("ScheduleView", () => {
     fireEvent.change(screen.getByLabelText("Label"), { target: { value: "Morning feed" } });
     fireEvent.change(screen.getByLabelText("Time"), { target: { value: "08:30" } });
     fireEvent.click(screen.getByLabelText("Monday"));
+    fireEvent.change(screen.getByRole("combobox", { name: "Feed duration" }), { target: { value: "7" } });
     fireEvent.click(screen.getByRole("button", { name: "Save schedule" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -86,10 +97,11 @@ describe("ScheduleView", () => {
       augerSpeed: 768,
       impellerSpeed: 1023,
       preSpinMs: 1500,
-      feedMs: 3000,
+      feedMs: 7000,
       postSpinMs: 1500,
       enabled: true,
     });
+    expect(screen.getByText("7 s feed")).toBeInTheDocument();
     store.dispose();
   });
 });

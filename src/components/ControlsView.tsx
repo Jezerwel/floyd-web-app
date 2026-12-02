@@ -58,7 +58,7 @@ export function ControlsView() {
           </div>
           <div className="field field--wheel">
             <span id="duration-label">Feed duration</span>
-            <DurationWheel value={feedDuration} disabled={disabled} onChange={setFeedDuration} />
+            <DurationWheel labelId="duration-label" value={feedDuration} disabled={disabled} onChange={setFeedDuration} />
           </div>
         </div>
       </section>

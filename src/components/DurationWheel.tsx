@@ -1,8 +1,6 @@
 import { WheelPicker, WheelPickerWrapper, type WheelPickerOption } from "@ncdai/react-wheel-picker";
 import "@ncdai/react-wheel-picker/style.css";
-
-export const DURATION_MIN_S = 1;
-export const DURATION_MAX_S = 30;
+import { DURATION_MAX_S, DURATION_MIN_S } from "./feed-duration";
 
 const OPTIONS: WheelPickerOption<number>[] = Array.from(
   { length: DURATION_MAX_S - DURATION_MIN_S + 1 },
@@ -14,17 +12,19 @@ const OPTIONS: WheelPickerOption<number>[] = Array.from(
 
 interface DurationWheelProps {
   value: number;
+  /** id of the visible label element; each wheel on a page needs its own. */
+  labelId: string;
   disabled: boolean;
   onChange: (seconds: number) => void;
 }
 
 /** Looping wheel of whole seconds, 1–30. Scroll, drag, or use the arrow keys. */
-export function DurationWheel({ value, disabled, onChange }: DurationWheelProps) {
+export function DurationWheel({ value, labelId, disabled, onChange }: DurationWheelProps) {
   return (
     <div
       className="duration-wheel"
       role="group"
-      aria-labelledby="duration-label"
+      aria-labelledby={labelId}
       inert={disabled}
       aria-disabled={disabled || undefined}
     >
