@@ -282,7 +282,6 @@ input:disabled {
 .connection-summary,
 .connection-actions,
 .action-row,
-.range-line,
 .input-with-unit {
   display: flex;
   align-items: center;
@@ -747,6 +746,7 @@ input:disabled {
 .control-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 1.25rem 1.5rem;
   margin-top: 1.25rem;
 }
@@ -775,73 +775,64 @@ input:disabled {
   border-color: var(--danger);
 }
 
-.range-line {
-  gap: 1rem;
+.field--dial {
+  justify-items: center;
 }
 
-.range-line input {
-  --fill: 100%;
-  width: 100%;
-  min-height: 2.75rem;
-  margin: 0;
-  background: transparent;
-  cursor: pointer;
-  appearance: none;
-  -webkit-appearance: none;
+.field--dial > span {
+  justify-self: start;
 }
 
-.range-line input::-webkit-slider-runnable-track {
-  height: 0.5rem;
-  border-radius: 999px;
-  background:
-    var(--gradient-fill) 0 0 / var(--fill) 100% no-repeat,
-    var(--line);
+.speed-dial {
+  position: relative;
+  display: grid;
+  place-items: center;
+  transition: opacity 150ms ease;
 }
 
-.range-line input::-moz-range-track {
-  height: 0.5rem;
-  border-radius: 999px;
-  background: var(--line);
+.speed-dial[aria-disabled="true"] {
+  opacity: 0.5;
 }
 
-.range-line input::-moz-range-progress {
-  height: 0.5rem;
-  border-radius: 999px;
-  background: var(--gradient-fill);
-}
-
-.range-line input::-webkit-slider-thumb {
-  width: 1.5rem;
-  height: 1.5rem;
-  margin-top: -0.5rem;
-  border: 3px solid var(--navy);
+.speed-dial [role="slider"] {
   border-radius: 50%;
-  background: var(--surface);
-  box-shadow: 0 2px 6px rgb(27 20 100 / 0.25);
-  appearance: none;
-  -webkit-appearance: none;
-  transition: transform 160ms var(--ease-out);
+  touch-action: none;
 }
 
-.range-line input::-moz-range-thumb {
-  width: 1.125rem;
-  height: 1.125rem;
-  border: 3px solid var(--navy);
+/* Centre face: a raised navy disc with the value, like a hardware knob. */
+.speed-dial-face {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  width: 9.5rem;
+  height: 9.5rem;
+  padding-top: 3.1rem;
   border-radius: 50%;
-  background: var(--surface);
-  box-shadow: 0 2px 6px rgb(27 20 100 / 0.25);
+  color: var(--cyan);
+  background: radial-gradient(circle at 35% 30%, #2b2483 0%, var(--navy) 55%, #120d48 100%);
+  box-shadow:
+    0 10px 24px -6px rgb(27 20 100 / 0.45),
+    0 2px 4px rgb(27 20 100 / 0.25),
+    inset 0 1px 0 rgb(255 255 255 / 0.12);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
 }
 
-.range-line input:active::-webkit-slider-thumb {
-  transform: scale(1.1);
-}
-
-.range-line output {
-  min-width: 3rem;
-  color: var(--navy);
+.speed-dial-value {
+  font-size: 2.75rem;
   font-weight: 600;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
-  text-align: right;
+}
+
+.speed-dial-unit {
+  margin-left: 0.125rem;
+  color: var(--on-deep-muted);
+  font-size: 1rem;
+  font-weight: 500;
 }
 
 .input-with-unit {

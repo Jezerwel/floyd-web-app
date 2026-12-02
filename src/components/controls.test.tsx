@@ -1,10 +1,18 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { CommandEnvelope, DeviceMessage, Schedule } from "@/protocol";
 import type { FeederTransport, TransportSupport } from "@/transport/transport";
 import { FeederStore } from "@/state/feeder-store";
 import { FeederStoreProvider } from "@/state/feeder-context";
 import { ControlsView } from "./ControlsView";
+
+// The dial needs real layout to mount, which jsdom lacks; the browser run covers it.
+// This stub keeps the props contract: dataIndex in, onChange out.
+vi.mock("@fiojs/react-circular-slider", () => ({
+  default: ({ ariaLabel, dataIndex, onChange }: { ariaLabel: string; dataIndex: number; onChange: (value: number) => void }) => (
+    <input type="range" aria-label={ariaLabel} value={dataIndex} onChange={(event) => onChange(Number(event.target.value))} />
+  ),
+}));
 
 class ViewTransport implements FeederTransport {
   readonly kind = "bluetooth" as const;
@@ -65,7 +73,7 @@ describe("ControlsView", () => {
     await act(async () => {
       await store.startConnection();
     });
-    fireEvent.change(screen.getByLabelText("Feed speed"), { target: { value: "80" } });
+    fireEvent.change(screen.getByRole("slider", { name: "Feed speed" }), { target: { value: "80" } });
     fireEvent.change(screen.getByLabelText("Feed duration"), { target: { value: "2.5" } });
     fireEvent.click(screen.getByRole("button", { name: "Feed" }));
 

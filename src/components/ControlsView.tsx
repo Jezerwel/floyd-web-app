@@ -1,5 +1,6 @@
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 import { useFeederSnapshot, useFeederStore } from "@/state/feeder-context";
+import { SpeedDial } from "./SpeedDial";
 import { StatusBanner } from "./StatusBanner";
 
 const PWM_SCALE = 10.23;
@@ -28,11 +29,6 @@ export function ControlsView() {
   const [confirmClearJam, setConfirmClearJam] = useState(false);
   const isFeeding = snapshot.deviceData.motorState !== undefined && snapshot.deviceData.motorState !== "idle";
   const disabled = !snapshot.isConnected || isFeeding;
-
-  function updateSpeed(setter: (value: number) => void, value: string): void {
-    const parsed = Number(value);
-    if (Number.isFinite(parsed)) setter(clamp(parsed, 0, 100));
-  }
 
   function updateDuration(value: string): void {
     const parsed = Number(value);
@@ -64,23 +60,10 @@ export function ControlsView() {
           <h2 id="speed-heading">Feed settings</h2>
         </div>
         <div className="control-grid">
-          <label className="field field--range">
+          <div className="field field--dial">
             <span>Feed speed</span>
-            <div className="range-line">
-              <input
-                type="range"
-                min="0"
-                max="100"
-                step="1"
-                value={feedSpeed}
-                style={{ "--fill": `${feedSpeed}%` } as CSSProperties}
-                onChange={(event) => updateSpeed(setFeedSpeed, event.target.value)}
-                disabled={disabled}
-                aria-label="Feed speed"
-              />
-              <output>{feedSpeed}%</output>
-            </div>
-          </label>
+            <SpeedDial value={feedSpeed} disabled={disabled} onChange={setFeedSpeed} />
+          </div>
           <label className="field">
             <span>Feed duration</span>
             <div className="input-with-unit">
