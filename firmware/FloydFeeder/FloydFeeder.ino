@@ -1,24 +1,43 @@
 /*
-  Floyd Feeder firmware - Seeed Studio XIAO ESP32S3
+  Floyd Feeder firmware - ESP32-S3 SuperMini
   ------------------------------------------
   Talks to the Floyd web app over Bluetooth LE (Web Bluetooth).
 
-  Board:     XIAO_ESP32S3 (Boards Manager: "esp32" by Espressif Systems, FQBN esp32:esp32:XIAO_ESP32S3)
+  Board:     "ESP32S3 Dev Module" (Boards Manager: "esp32" by Espressif Systems, FQBN esp32:esp32:esp32s3)
+             Tools: USB CDC On Boot = Enabled (Serial goes over the USB-C port), Flash Size = 4MB.
   Libraries: ArduinoJson v7 (Library Manager). BLE comes with the board package.
 
-  Wiring (HC-160A S2 control header; connect XIAO GND to driver G)
-    D3 - Impeller Forward Enable (A)     D8 - Auger Forward Enable (a)
-    D1 - Impeller Reverse Enable (B)     D9 - Auger Reverse Enable (b)
-    D4 - Impeller PWM (PA)               D5 - Auger PWM (Pa)
-    D6 - Button A (manual feed / stop)   D7 - Button B (clear jam)
+  Hardware (checked against each part's datasheet)
+    MCU      ESP32-S3 SuperMini, 3.3 V logic, powered from the mini 5 V buck on its 5V pin.
+             Do not plug in USB while the 5 V buck powers the board.
+    Battery  4S Molicel INR-18650-P26A: 14.4 V nominal, 16.8 V full, 10.0 V empty (2.5 V/cell).
+    Driver   HC-160A S2 dual H-bridge: 9-30 V supply, 3.3/5 V inputs, PWM duty 0-98 %
+             (above 98 % or below 9 V the module shuts off). Fed from the 20 A buck.
+    Impeller RS-775 12 V: about 1 A free running, about 30 A stalled.
+    Auger    12 V 27 rpm geared motor.
+    PWM link PC817 optocoupler per PWM line, wired to pull PA/Pa LOW when the ESP32 pin is HIGH,
+             so the PWM is inverted in software (PWM_INVERTED). The PC817 switches in microseconds,
+             so the PWM runs at 1 kHz instead of the driver's 15 kHz.
+    Buttons  Two momentary (self-reset) buttons to GND.
+
+  Wiring (SuperMini GPIO numbers; connect SuperMini GND to driver G)
+    GPIO3 - Impeller Forward Enable (A)  GPIO8 - Auger Forward Enable (a)
+    GPIO1 - Impeller Reverse Enable (B)  GPIO9 - Auger Reverse Enable (b)
+    GPIO4 - Impeller PWM -> PC817 -> PA  GPIO5 - Auger PWM -> PC817 -> Pa
+    GPIO6 - Button A (start)             GPIO7 - Button B (stop)
+  GPIO3 is a boot strapping pin; the driver input it feeds is high impedance, so boot is unaffected.
+  Recommended: 10 kOhm pull-downs on A, B, a, b so the bridge stays braked while the ESP32 resets.
 
   Enable pins:  A=0,B=0 brake | A=1,B=0 forward | A=0,B=1 reverse | A=1,B=1 never driven
   Buttons:      inverted logic, pressed = LOW (internal pull-up, wire button to GND)
 
   Behaviour
-    Button A : idle -> manual feed (defaults below); feeding -> stop.
-    Button B : clear jam = auger in reverse, impeller braked, for JAM_DEFAULT_MS.
+    Button A : start a feed with the defaults below (ignored while the motors run).
+    Button B : stop everything (feed or jam clear), motors braked.
     Feed     : pre-spin (impeller only) -> feeding (impeller + auger) -> post-spin (impeller only).
+    Clear jam: from the app only; auger in reverse, impeller braked.
+    Speed-ups ramp over MOTOR_RAMP_*_MS so the RS-775 start current stays under the 20 A buck's limit.
+    Stops and slow-downs apply at once.
     Schedules: stored in flash, run in local time once the web app has synced the clock.
 
   BLE contract (service 4fafc201-1fb5-459e-8fcc-c5c9c331914b), same as the web app:
@@ -30,7 +49,7 @@
     ...9145 Schedules READ/WRITE  pages: uint16 LE index, uint16 LE total, <=480 bytes JSON
     ...9147 Time      WRITE   uint32 LE Unix seconds [+ int16 LE UTC offset in minutes]
     ...9148 Feed log  NOTIFY  {"type":"control_response","data":{"action":"feed_complete",...}}
-  Speeds on the wire are 0-1023; the driver uses 15 kHz PWM up to 98% duty.
+  Speeds on the wire are 0-1023 and map to 0-98 % driver duty.
 */
 
 #include <Arduino.h>
@@ -44,27 +63,38 @@
 #include <time.h>
 #include "FeederTypes.h"
 
-#ifndef ARDUINO_XIAO_ESP32S3
-#error "Select the Seeed Studio XIAO_ESP32S3 board for Floyd Feeder."
+#if !CONFIG_IDF_TARGET_ESP32S3
+#error "Select the ESP32S3 Dev Module board (ESP32-S3 SuperMini) for Floyd Feeder."
 #elif !defined(CONFIG_NIMBLE_ENABLED)
 #error "Use Espressif Arduino ESP32 3.3.13 with NimBLE enabled."
 #endif
 
 // ---------------------------------------------------------------- pins
-const uint8_t PIN_IMPELLER_FWD = D3;  // A
-const uint8_t PIN_IMPELLER_REV = D1;  // B
-const uint8_t PIN_IMPELLER_PWM = D4;
-const uint8_t PIN_AUGER_FWD = D8;     // a
-const uint8_t PIN_AUGER_REV = D9;     // b
-const uint8_t PIN_AUGER_PWM = D5;
-const uint8_t PIN_BUTTON_A = D6;
-const uint8_t PIN_BUTTON_B = D7;
+const uint8_t PIN_IMPELLER_FWD = 3;   // A
+const uint8_t PIN_IMPELLER_REV = 1;   // B
+const uint8_t PIN_IMPELLER_PWM = 4;   // PA, through PC817
+const uint8_t PIN_AUGER_FWD = 8;      // a
+const uint8_t PIN_AUGER_REV = 9;      // b
+const uint8_t PIN_AUGER_PWM = 5;      // Pa, through PC817
+const uint8_t PIN_BUTTON_A = 6;       // start
+const uint8_t PIN_BUTTON_B = 7;       // stop
 
 // ---------------------------------------------------------------- settings
 const uint16_t PWM_MAX = 1023;                 // web app speed range
-const uint32_t MOTOR_PWM_HZ = 15000;
+// PC817 edges take tens of microseconds behind a pull-up; at 1 kHz they cost a few % of duty.
+const uint32_t MOTOR_PWM_HZ = 1000;
 const uint8_t MOTOR_PWM_BITS = 10;
-const uint16_t MOTOR_MAX_DUTY = (1u << MOTOR_PWM_BITS) * 98u / 100u;
+const uint16_t PWM_FULL = (1u << MOTOR_PWM_BITS) - 1;                 // 1023 = always on
+// Highest duty sent to either motor. The HC-160A switches itself off above 98 %.
+// If a motor cuts out at 100 % in the app, lower this (the PC817 can stretch short pulses).
+const uint32_t MOTOR_MAX_PERCENT = 98;
+const uint16_t MOTOR_MAX_DUTY = (1u << MOTOR_PWM_BITS) * MOTOR_MAX_PERCENT / 100u;
+// true: the PC817 pulls PA LOW while the ESP32 pin is HIGH, so the ESP32 sends the inverse duty.
+const bool PWM_INVERTED = true;
+// Time for a speed-up from 0 to full. The RS-775 draws about 30 A stalled; the buck gives 20 A.
+const uint32_t MOTOR_RAMP_IMPELLER_MS = 800;
+const uint32_t MOTOR_RAMP_AUGER_MS = 300;
+const uint32_t MOTOR_RAMP_TICK_MS = 10;
 const uint16_t FEED_DEFAULT_AUGER = 768;       // 75 %
 const uint16_t FEED_DEFAULT_IMPELLER = 1023;   // 100 %
 const uint32_t FEED_DEFAULT_PRE_MS = 1500;
@@ -96,19 +126,32 @@ const time_t TIME_VALID_AFTER = 1600000000;    // clock counts as synced after S
 #define FEEDLOG_UUID    "4fafc201-1fb5-459e-8fcc-c5c9c3319148"
 
 // ---------------------------------------------------------------- motors
-Motor impeller = {PIN_IMPELLER_FWD, PIN_IMPELLER_REV, PIN_IMPELLER_PWM, DIR_BRAKE, 0};
-Motor auger = {PIN_AUGER_FWD, PIN_AUGER_REV, PIN_AUGER_PWM, DIR_BRAKE, 0};
+bool telemetryDirty = true;  // set when telemetry should be sent on the next loop
+Motor impeller = {PIN_IMPELLER_FWD, PIN_IMPELLER_REV, PIN_IMPELLER_PWM, DIR_BRAKE, 0, 0, MOTOR_RAMP_IMPELLER_MS};
+Motor auger = {PIN_AUGER_FWD, PIN_AUGER_REV, PIN_AUGER_PWM, DIR_BRAKE, 0, 0, MOTOR_RAMP_AUGER_MS};
 
 const char* directionName(Direction d) {
   return d == DIR_FORWARD ? "forward" : d == DIR_REVERSE ? "reverse" : "brake";
 }
 
+// Maps a 0-1023 speed to the ESP32 pin duty: capped at 98 % at the driver, inverted for the PC817.
+uint32_t pinDutyFor(uint16_t speed) {
+  uint32_t driverDuty = (uint32_t)speed * MOTOR_MAX_DUTY / PWM_MAX;
+  return PWM_INVERTED ? PWM_FULL - driverDuty : driverDuty;
+}
+
+void writeSpeed(Motor& m, uint16_t speed) {
+  m.speed = speed;
+  ledcWrite(m.pwmPin, pinDutyFor(speed));
+}
+
 // Never sets both enable pins HIGH: both go LOW (brake) before the new one goes HIGH.
+// Slow-downs and stops apply at once; speed-ups ramp in updateRamps().
 void setMotor(Motor& m, Direction dir, uint16_t speed) {
   if (dir == DIR_BRAKE) speed = 0;
   if (speed > PWM_MAX) speed = PWM_MAX;
   if (dir != m.dir) {
-    ledcWrite(m.pwmPin, 0);
+    writeSpeed(m, 0);
     digitalWrite(m.fwdPin, LOW);
     digitalWrite(m.revPin, LOW);
     if (m.dir != DIR_BRAKE && dir != DIR_BRAKE) delay(DIRECTION_DEAD_TIME_MS);  // forward <-> reverse
@@ -116,8 +159,27 @@ void setMotor(Motor& m, Direction dir, uint16_t speed) {
     if (dir == DIR_REVERSE) digitalWrite(m.revPin, HIGH);
     m.dir = dir;
   }
-  ledcWrite(m.pwmPin, (uint32_t)speed * MOTOR_MAX_DUTY / PWM_MAX);
-  m.speed = speed;
+  m.target = speed;
+  if (speed < m.speed) writeSpeed(m, speed);
+}
+
+void rampMotor(Motor& m, uint32_t elapsedMs) {
+  if (m.speed >= m.target) return;
+  uint32_t step = max<uint32_t>(1, (uint32_t)PWM_MAX * elapsedMs / m.rampMs);
+  writeSpeed(m, (uint16_t)min<uint32_t>(m.target, (uint32_t)m.speed + step));
+  if (m.speed == m.target) telemetryDirty = true;  // report once the ramp settles
+}
+
+void updateRamps() {
+  static uint32_t lastTick = 0;
+  uint32_t now = millis();
+  uint32_t elapsed = now - lastTick;
+  if (elapsed < MOTOR_RAMP_TICK_MS) return;
+  lastTick = now;
+  // A stalled loop must not turn into one big jump in speed.
+  elapsed = min<uint32_t>(elapsed, MOTOR_RAMP_TICK_MS * 3);
+  rampMotor(impeller, elapsed);
+  rampMotor(auger, elapsed);
 }
 
 void brakeAll() {
@@ -130,7 +192,6 @@ Phase phase = PHASE_IDLE;
 FeedJob job;
 uint32_t phaseStartedAt = 0;
 uint32_t jamDurationMs = 0;
-bool telemetryDirty = true;
 
 const char* phaseName(Phase p) {
   switch (p) {
@@ -356,16 +417,14 @@ bool pollButton(Button& b) {
 }
 
 void updateButtons() {
-  if (pollButton(buttonA)) {
-    if (phase == PHASE_IDLE) {
-      startFeed({FEED_DEFAULT_AUGER, FEED_DEFAULT_IMPELLER, FEED_DEFAULT_PRE_MS,
-                 FEED_DEFAULT_FEED_MS, FEED_DEFAULT_POST_MS, "button"});
-    } else {
-      stopAll("Stopped by Button A");
-    }
+  // Button B (stop) is read first, so pressing both together stops.
+  if (pollButton(buttonB) && phase != PHASE_IDLE) {
+    if (phase == PHASE_JAM_CLEAR) sendControlResponse("clear_jam", false);
+    stopAll("Stopped by Button B");
   }
-  if (pollButton(buttonB)) {
-    startJamClear(JAM_DEFAULT_SPEED, JAM_DEFAULT_MS);
+  if (pollButton(buttonA) && phase == PHASE_IDLE && !buttonB.pressed) {
+    startFeed({FEED_DEFAULT_AUGER, FEED_DEFAULT_IMPELLER, FEED_DEFAULT_PRE_MS,
+               FEED_DEFAULT_FEED_MS, FEED_DEFAULT_POST_MS, "button"});
   }
 }
 
@@ -702,10 +761,13 @@ void setup() {
     pinMode(pin, OUTPUT);
     digitalWrite(pin, LOW);
   }
+  // Idle level for the PWM pins: driver duty 0 (pin HIGH when inverted through the PC817).
+  digitalWrite(PIN_IMPELLER_PWM, PWM_INVERTED ? HIGH : LOW);
+  digitalWrite(PIN_AUGER_PWM, PWM_INVERTED ? HIGH : LOW);
   Serial.begin(115200);
   if (!ledcAttach(PIN_IMPELLER_PWM, MOTOR_PWM_HZ, MOTOR_PWM_BITS) ||
       !ledcAttach(PIN_AUGER_PWM, MOTOR_PWM_HZ, MOTOR_PWM_BITS) ||
-      !ledcWrite(PIN_IMPELLER_PWM, 0) || !ledcWrite(PIN_AUGER_PWM, 0)) {
+      !ledcWrite(PIN_IMPELLER_PWM, pinDutyFor(0)) || !ledcWrite(PIN_AUGER_PWM, pinDutyFor(0))) {
     for (;;) {
       Serial.println("[motor] Could not initialize PWM. Motors remain braked.");
       delay(1000);
@@ -715,7 +777,7 @@ void setup() {
   pinMode(PIN_BUTTON_B, INPUT_PULLUP);
 
   delay(200);
-  Serial.println("\nFloyd Feeder (XIAO ESP32S3)");
+  Serial.println("\nFloyd Feeder (ESP32-S3 SuperMini)");
 
   commandQueue = xQueueCreate(4, sizeof(CommandBuffer));
   prefs.begin("floyd", false);
@@ -730,6 +792,7 @@ void loop() {
 
   updateButtons();
   updateSequence();
+  updateRamps();
   handleScheduleUpload();
 
   static uint32_t lastScheduleCheck = 0;

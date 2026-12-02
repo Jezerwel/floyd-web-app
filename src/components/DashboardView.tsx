@@ -40,8 +40,8 @@ export function DashboardView() {
     { name: "Impeller", direction: data.impellerDirection, speed: data.impellerSpeed },
   ];
   const buttons = [
-    { name: "Button A", role: "feed", pressed: data.buttonAPressed },
-    { name: "Button B", role: "clear jam", pressed: data.buttonBPressed },
+    { name: "Button A", role: "start", pressed: data.buttonAPressed },
+    { name: "Button B", role: "stop", pressed: data.buttonBPressed },
   ];
 
   return (
