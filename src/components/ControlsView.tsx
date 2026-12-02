@@ -1,15 +1,12 @@
 import { useState } from "react";
 import { useFeederSnapshot, useFeederStore } from "@/state/feeder-context";
+import { DurationWheel } from "./DurationWheel";
 import { SpeedDial } from "./SpeedDial";
 import { StatusBanner } from "./StatusBanner";
 
 const PWM_SCALE = 10.23;
 // The auger has no speed control in the UI; send the firmware default (75 %).
 const AUGER_SPEED_PWM = 768;
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
 
 function motorLabel(motorState: string | undefined): string {
   const labels: Record<string, string> = {
@@ -30,18 +27,13 @@ export function ControlsView() {
   const isFeeding = snapshot.deviceData.motorState !== undefined && snapshot.deviceData.motorState !== "idle";
   const disabled = !snapshot.isConnected || isFeeding;
 
-  function updateDuration(value: string): void {
-    const parsed = Number(value);
-    if (Number.isFinite(parsed)) setFeedDuration(clamp(parsed, 0, 30));
-  }
-
   function sendFeed(): void {
     if (!snapshot.isConnected || isFeeding) return;
     void store.startFeed({
       augerSpeed: AUGER_SPEED_PWM,
       impellerSpeed: Math.round(feedSpeed * PWM_SCALE),
       preSpinMs: 1500,
-      feedMs: Math.round(feedDuration * 1000),
+      feedMs: feedDuration * 1000,
       postSpinMs: 1500,
     });
   }
@@ -64,25 +56,10 @@ export function ControlsView() {
             <span>Feed speed</span>
             <SpeedDial value={feedSpeed} disabled={disabled} onChange={setFeedSpeed} />
           </div>
-          <label className="field">
-            <span>Feed duration</span>
-            <div className="input-with-unit">
-              <input
-                type="number"
-                min="0"
-                max="30"
-                step="0.1"
-                inputMode="decimal"
-                value={feedDuration}
-                onChange={(event) => updateDuration(event.target.value)}
-                disabled={disabled}
-                aria-label="Feed duration"
-                aria-describedby="duration-help"
-              />
-              <span aria-hidden="true">seconds</span>
-            </div>
-            <span id="duration-help" className="field-help">Maximum 30 seconds.</span>
-          </label>
+          <div className="field field--wheel">
+            <span id="duration-label">Feed duration</span>
+            <DurationWheel value={feedDuration} disabled={disabled} onChange={setFeedDuration} />
+          </div>
         </div>
       </section>
 

@@ -6,6 +6,16 @@ import { FeederStore } from "@/state/feeder-store";
 import { FeederStoreProvider } from "@/state/feeder-context";
 import { ControlsView } from "./ControlsView";
 
+// The wheel animates with real layout too; stub it to its value contract: options + value in, onValueChange out.
+vi.mock("@ncdai/react-wheel-picker", () => ({
+  WheelPickerWrapper: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  WheelPicker: ({ options, value, onValueChange }: { options: { value: number }[]; value: number; onValueChange: (value: number) => void }) => (
+    <select aria-label="Feed duration" value={value} onChange={(event) => onValueChange(Number(event.target.value))}>
+      {options.map((option) => <option key={option.value} value={option.value}>{option.value}</option>)}
+    </select>
+  ),
+}));
+
 // The dial needs real layout to mount, which jsdom lacks; the browser run covers it.
 // This stub keeps the props contract: dataIndex in, onChange out.
 vi.mock("@fiojs/react-circular-slider", () => ({
@@ -74,7 +84,7 @@ describe("ControlsView", () => {
       await store.startConnection();
     });
     fireEvent.change(screen.getByRole("slider", { name: "Feed speed" }), { target: { value: "80" } });
-    fireEvent.change(screen.getByLabelText("Feed duration"), { target: { value: "2.5" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Feed duration" }), { target: { value: "12" } });
     fireEvent.click(screen.getByRole("button", { name: "Feed" }));
 
     await waitFor(() => expect(transport.commands).toHaveLength(1));
@@ -84,7 +94,7 @@ describe("ControlsView", () => {
         augerSpeed: 768,
         impellerSpeed: Math.round(80 * 10.23),
         preSpinMs: 1500,
-        feedMs: 2500,
+        feedMs: 12000,
         postSpinMs: 1500,
       },
     });

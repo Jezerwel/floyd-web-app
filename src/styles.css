@@ -281,8 +281,7 @@ input:disabled {
 .connection-row,
 .connection-summary,
 .connection-actions,
-.action-row,
-.input-with-unit {
+.action-row {
   display: flex;
   align-items: center;
 }
@@ -835,21 +834,6 @@ input:disabled {
   font-weight: 500;
 }
 
-.input-with-unit {
-  gap: 0.75rem;
-}
-
-.input-with-unit input {
-  max-width: 8rem;
-}
-
-.input-with-unit span,
-.field-help {
-  color: var(--muted);
-  font-size: 0.8125rem;
-  font-weight: 400;
-}
-
 .action-row {
   flex-wrap: wrap;
   gap: 0.75rem;
@@ -874,6 +858,80 @@ input:disabled {
 .confirm-actions {
   display: flex;
   gap: 0.5rem;
+}
+
+.field--wheel {
+  justify-items: center;
+}
+
+.field--wheel > span {
+  justify-self: start;
+}
+
+.duration-wheel {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: min(100%, 13.5rem);
+  transition: opacity 150ms ease;
+}
+
+.duration-wheel[aria-disabled="true"] {
+  opacity: 0.5;
+}
+
+.duration-wheel-picker {
+  flex: 1;
+  padding: 0 0.5rem;
+  border-radius: var(--radius-lg);
+  background: var(--surface-muted);
+}
+
+/* The library sets transforms on these; only colour, type and the highlight band are ours. */
+.duration-wheel-option {
+  color: var(--muted);
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.duration-wheel-highlight {
+  border-radius: var(--radius-md);
+  color: var(--on-primary);
+  background: var(--gradient-deep);
+  box-shadow: 0 6px 14px -6px rgb(27 20 100 / 0.5);
+}
+
+.duration-wheel-highlight-item {
+  font-size: 1.375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.duration-wheel [data-rwp]:focus-visible {
+  border-radius: var(--radius-md);
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.duration-wheel-unit {
+  position: absolute;
+  top: 50%;
+  right: 1.25rem;
+  z-index: 1;
+  color: var(--on-deep-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* ------------------------------------------------------------------ schedule */

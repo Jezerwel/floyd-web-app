@@ -17,6 +17,7 @@
     "@capacitor/core": "8.6.3",
     "@capacitor/ios": "8.6.3",
     "@fiojs/react-circular-slider": "3.3.9",
+    "@ncdai/react-wheel-picker": "1.2.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
