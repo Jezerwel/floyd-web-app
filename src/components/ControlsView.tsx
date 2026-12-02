@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { useFeederSnapshot, useFeederStore } from "@/state/feeder-context";
 import { StatusBanner } from "./StatusBanner";
 
@@ -73,6 +73,7 @@ export function ControlsView() {
                 max="100"
                 step="1"
                 value={feedSpeed}
+                style={{ "--fill": `${feedSpeed}%` } as CSSProperties}
                 onChange={(event) => updateSpeed(setFeedSpeed, event.target.value)}
                 disabled={disabled}
                 aria-label="Feed speed"

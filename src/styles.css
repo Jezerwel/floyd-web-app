@@ -1,19 +1,35 @@
 /* ------------------------------------------------------------------ tokens */
 :root {
   color-scheme: light;
-  /* Blues from the Floyd logo (#1b1464, #1053a4, #00acff). */
-  --page: #f5f9fd;
+  /* Brand palette: navy #1B1464, cyan #00B7FF, white. #1053a4 is the logo's mid blue. */
+  --navy: #1b1464;
+  --navy-mid: #1053a4;
+  --cyan: #00b7ff;
+  --gradient-deep: linear-gradient(225deg, var(--navy-mid) 0%, var(--navy) 62%);
+  --gradient-sky: linear-gradient(135deg, #ffffff 0%, #d4f1ff 48%, #7fd6ff 100%);
+  --gradient-fill: linear-gradient(90deg, var(--navy) 0%, var(--navy-mid) 55%, var(--cyan) 100%);
+
+  --page: #f3f8fd;
   --surface: #ffffff;
-  --surface-muted: #f0f5fb;
-  --ink: #13223a;
-  --muted: #5b6b82;
-  --line: #e0e8f2;
-  --line-strong: #c6d4e5;
-  --primary: #1053a4;
-  --primary-hover: #0c4485;
-  --primary-soft: #e8f2fc;
-  --accent: #00acff;
+  --surface-muted: #eef5fc;
+  --ink: #16133f;
+  --muted: #565b7c;
+  --line: #e1e8f3;
+  --line-strong: #c5d0e4;
+  --primary: var(--navy-mid);
+  --primary-soft: #e3f5ff;
+  --accent: var(--cyan);
   --on-primary: #ffffff;
+  --on-deep-muted: #b9c6ec;
+  --on-deep-line: rgb(255 255 255 / 0.28);
+  --shadow-border:
+    0px 0px 0px 1px oklch(0 0 0 / 0.06),
+    0px 1px 2px -1px oklch(0 0 0 / 0.06),
+    0px 2px 4px 0px oklch(0 0 0 / 0.04);
+  --shadow-raised:
+    0px 0px 0px 1px oklch(0 0 0 / 0.06),
+    0px 4px 8px -2px oklch(0 0 0 / 0.08),
+    0px 12px 24px -8px oklch(0 0 0 / 0.12);
   --warning-ink: #8a5300;
   --warning-soft: #fff6e6;
   --warning-line: #f0d7a8;
@@ -25,9 +41,9 @@
   --info-ink: #0f5b8f;
   --info-soft: #ebf6fe;
   --info-line: #bfe0f7;
-  --focus: #0b6fd0;
-  --backdrop: rgb(19 34 58 / 0.36);
-  --shadow-sheet: 0 -8px 32px rgb(19 34 58 / 0.14);
+  --focus: var(--navy-mid);
+  --backdrop: rgb(27 20 100 / 0.38);
+  --shadow-sheet: 0 -8px 32px rgb(27 20 100 / 0.18);
 
   --radius-sm: 0.5rem;
   --radius-md: 0.75rem;
@@ -63,7 +79,10 @@ body {
   min-width: 320px;
   min-height: 100dvh;
   margin: 0;
-  background: var(--page);
+  background:
+    radial-gradient(56rem 32rem at 100% 0%, rgb(0 183 255 / 0.13), transparent 70%),
+    var(--page);
+  background-repeat: no-repeat;
 }
 
 body,
@@ -155,7 +174,7 @@ input:disabled {
   height: 100dvh;
   padding: 1.25rem 0.75rem;
   border-right: 1px solid var(--line);
-  background: var(--surface);
+  background: rgb(255 255 255 / 0.72);
 }
 
 .brand {
@@ -164,6 +183,7 @@ input:disabled {
   gap: 0.6rem;
   width: fit-content;
   margin: 0 0 1.75rem 0.5rem;
+  color: var(--navy);
   font-size: 1.125rem;
   font-weight: 700;
   text-decoration: none;
@@ -195,7 +215,7 @@ input:disabled {
 }
 
 .nav-link--active {
-  color: var(--primary);
+  color: var(--navy);
   background: var(--primary-soft);
   font-weight: 600;
 }
@@ -229,6 +249,7 @@ input:disabled {
 }
 
 .page-title {
+  color: var(--navy);
   font-size: 2rem;
   font-weight: 700;
   line-height: 1.15;
@@ -246,9 +267,10 @@ input:disabled {
 /* ------------------------------------------------------------------ panels */
 .panel {
   padding: 1.25rem;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-lg);
   background: var(--surface);
+  box-shadow: var(--shadow-border);
 }
 
 .panel-heading,
@@ -325,6 +347,33 @@ input:disabled {
 }
 
 /* ------------------------------------------------------------------ connection */
+.connection-panel {
+  color: var(--on-primary);
+  background: var(--gradient-deep);
+  box-shadow: var(--shadow-raised);
+}
+
+.connection-panel .panel-subtitle,
+.connection-panel .connection-note {
+  color: var(--on-deep-muted);
+}
+
+.connection-panel .button--quiet,
+.connection-panel .button--secondary {
+  border-color: var(--on-deep-line);
+  color: var(--on-primary);
+  background: transparent;
+}
+
+.connection-panel .button--primary {
+  color: var(--navy);
+  background: var(--cyan);
+}
+
+.connection-panel :focus-visible {
+  outline-color: var(--cyan);
+}
+
 .connection-row {
   flex-wrap: wrap;
 }
@@ -343,16 +392,16 @@ input:disabled {
   width: 0.625rem;
   height: 0.625rem;
   border-radius: 50%;
-  background: var(--line-strong);
+  background: var(--on-deep-muted);
 }
 
 .status-dot--online {
-  background: var(--accent);
-  box-shadow: 0 0 0 3px var(--primary-soft);
+  background: var(--cyan);
+  box-shadow: 0 0 0 4px rgb(0 183 255 / 0.25);
 }
 
 .status-dot--busy {
-  background: var(--warning-ink);
+  background: #ffc560;
 }
 
 .connection-actions {
@@ -450,6 +499,7 @@ input:disabled {
     background-color 150ms ease,
     border-color 150ms ease,
     color 150ms ease,
+    filter 150ms ease,
     transform 160ms var(--ease-out);
 }
 
@@ -459,7 +509,7 @@ input:disabled {
 
 .button--primary {
   color: var(--on-primary);
-  background: var(--primary);
+  background: var(--gradient-deep);
 }
 
 .button--secondary,
@@ -515,7 +565,13 @@ input:disabled {
   }
 
   .button--primary:hover:not(:disabled) {
-    background: var(--primary-hover);
+    filter: brightness(1.15);
+  }
+
+  .connection-panel .button--quiet:hover:not(:disabled),
+  .connection-panel .button--secondary:hover:not(:disabled) {
+    border-color: rgb(255 255 255 / 0.5);
+    background: rgb(255 255 255 / 0.1);
   }
 
   .button--secondary:hover:not(:disabled),
@@ -554,8 +610,13 @@ input:disabled {
 }
 
 .metric-card--active {
-  border-color: color-mix(in srgb, var(--primary) 40%, var(--line));
-  background: var(--primary-soft);
+  border-color: #9bdcff;
+  background: var(--gradient-sky);
+}
+
+.metric-card--active .metric-label,
+.metric-card--active .metric-detail {
+  color: var(--navy);
 }
 
 .metric-card--warning {
@@ -575,6 +636,7 @@ input:disabled {
 
 .metric-value {
   margin-top: 0.375rem;
+  color: var(--navy);
   font-size: 1.375rem;
   font-weight: 650;
   line-height: 1.2;
@@ -626,8 +688,8 @@ input:disabled {
 }
 
 .state-pill--on {
-  color: var(--on-primary);
-  background: var(--primary);
+  color: var(--navy);
+  background: var(--cyan);
 }
 
 .row-list {
@@ -718,14 +780,65 @@ input:disabled {
 }
 
 .range-line input {
+  --fill: 100%;
   width: 100%;
   min-height: 2.75rem;
   margin: 0;
-  accent-color: var(--primary);
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.range-line input::-webkit-slider-runnable-track {
+  height: 0.5rem;
+  border-radius: 999px;
+  background:
+    var(--gradient-fill) 0 0 / var(--fill) 100% no-repeat,
+    var(--line);
+}
+
+.range-line input::-moz-range-track {
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.range-line input::-moz-range-progress {
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--gradient-fill);
+}
+
+.range-line input::-webkit-slider-thumb {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-top: -0.5rem;
+  border: 3px solid var(--navy);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 2px 6px rgb(27 20 100 / 0.25);
+  appearance: none;
+  -webkit-appearance: none;
+  transition: transform 160ms var(--ease-out);
+}
+
+.range-line input::-moz-range-thumb {
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 3px solid var(--navy);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 2px 6px rgb(27 20 100 / 0.25);
+}
+
+.range-line input:active::-webkit-slider-thumb {
+  transform: scale(1.1);
 }
 
 .range-line output {
   min-width: 3rem;
+  color: var(--navy);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -783,8 +896,9 @@ input:disabled {
   display: grid;
   gap: 0.75rem;
   padding: 1rem;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
+  box-shadow: var(--shadow-border);
 }
 
 .schedule-main {
@@ -817,7 +931,7 @@ input:disabled {
 }
 
 .weekday--selected {
-  color: var(--primary);
+  color: var(--navy);
   background: var(--primary-soft);
   font-weight: 600;
 }
@@ -850,7 +964,7 @@ input:disabled {
   width: 1.125rem;
   height: 1.125rem;
   margin: 0;
-  accent-color: var(--primary);
+  accent-color: var(--navy);
 }
 
 /* ------------------------------------------------------------------ dialog */
@@ -858,10 +972,11 @@ input:disabled {
   width: min(92vw, 32rem);
   max-height: min(90dvh, calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 2rem));
   padding: 0;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-lg);
   color: var(--ink);
   background: var(--surface);
+  box-shadow: var(--shadow-raised);
   opacity: 1;
   transform: scale(1);
   transition:
@@ -956,9 +1071,9 @@ input:disabled {
 }
 
 .day-chip:has(input:checked) {
-  border-color: var(--primary);
+  border-color: var(--navy);
   color: var(--on-primary);
-  background: var(--primary);
+  background: var(--gradient-deep);
   font-weight: 600;
 }
 
