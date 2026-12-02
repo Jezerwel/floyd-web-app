@@ -786,10 +786,29 @@ input:disabled {
   position: relative;
   display: grid;
   place-items: center;
+}
+
+/* Recessed socket the Feed button sits in. */
+.speed-dial::before {
+  position: absolute;
+  inset: 0;
+  width: 10.5rem;
+  height: 10.5rem;
+  margin: auto;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #d5deee 0%, #eef3fa 100%);
+  box-shadow:
+    inset 0 4px 8px rgb(27 20 100 / 0.22),
+    inset 0 -1px 0 rgb(255 255 255 / 0.9);
+  content: "";
+  pointer-events: none;
+}
+
+.speed-dial-arc {
   transition: opacity 150ms ease;
 }
 
-.speed-dial[aria-disabled="true"] {
+.speed-dial-arc[aria-disabled="true"] {
   opacity: 0.5;
 }
 
@@ -798,40 +817,92 @@ input:disabled {
   touch-action: none;
 }
 
-/* Centre face: a raised navy disc with the value, like a hardware knob. */
-.speed-dial-face {
+/* Feed button: a domed navy cap in the dial's centre, with a visible side so it reads as a physical key.
+   Pressing drops the cap by the side's depth, like an arcade button. */
+.feed-button {
+  --cap-depth: 6px;
+  --cap-side: #0b0735;
   position: absolute;
-  top: 50%;
-  left: 50%;
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
+  /* Above the slider's SVG (z-index 2), which otherwise takes taps in the centre. */
+  z-index: 3;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.375rem;
   width: 9.5rem;
   height: 9.5rem;
-  padding-top: 3.1rem;
+  margin: auto;
+  padding: 0;
+  border: 1px solid transparent;
   border-radius: 50%;
-  color: var(--cyan);
-  background: radial-gradient(circle at 35% 30%, #2b2483 0%, var(--navy) 55%, #120d48 100%);
+  color: var(--on-primary);
+  background:
+    radial-gradient(circle at 50% 18%, rgb(255 255 255 / 0.22) 0%, rgb(255 255 255 / 0) 42%),
+    radial-gradient(circle at 50% 40%, #2e2690 0%, var(--navy) 58%, #110c45 100%);
   box-shadow:
-    0 10px 24px -6px rgb(27 20 100 / 0.45),
-    0 2px 4px rgb(27 20 100 / 0.25),
-    inset 0 1px 0 rgb(255 255 255 / 0.12);
-  pointer-events: none;
-  transform: translate(-50%, -50%);
+    inset 0 2px 1px rgb(255 255 255 / 0.28),
+    inset 0 -8px 14px rgb(0 0 0 / 0.35),
+    0 var(--cap-depth) 0 var(--cap-side),
+    0 calc(var(--cap-depth) + 10px) 22px -6px rgb(27 20 100 / 0.55);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  transform: translateY(calc(var(--cap-depth) * -1));
+  transition: transform 90ms var(--ease-out), box-shadow 90ms var(--ease-out);
 }
 
-.speed-dial-value {
-  font-size: 2.75rem;
+.feed-button:active:not(:disabled) {
+  box-shadow:
+    inset 0 2px 1px rgb(255 255 255 / 0.18),
+    inset 0 -4px 10px rgb(0 0 0 / 0.3),
+    0 1px 0 var(--cap-side),
+    0 4px 8px -4px rgb(27 20 100 / 0.5);
+  transform: translateY(-1px);
+}
+
+.feed-button:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 4px;
+}
+
+.feed-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.feed-button--stop {
+  --cap-side: #5c0f0a;
+  background:
+    radial-gradient(circle at 50% 18%, rgb(255 255 255 / 0.22) 0%, rgb(255 255 255 / 0) 42%),
+    radial-gradient(circle at 50% 40%, #d6392c 0%, var(--danger) 58%, #7a160f 100%);
+}
+
+.feed-button-value {
+  color: var(--cyan);
+  font-size: 2.5rem;
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 
-.speed-dial-unit {
+.feed-button--stop .feed-button-value {
+  color: rgb(255 255 255 / 0.8);
+}
+
+.feed-button-unit {
   margin-left: 0.125rem;
   color: var(--on-deep-muted);
   font-size: 1rem;
   font-weight: 500;
+}
+
+.feed-button-label {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1;
 }
 
 .action-row {

@@ -54,7 +54,24 @@ export function ControlsView() {
         <div className="control-grid">
           <div className="field field--dial">
             <span>Feed speed</span>
-            <SpeedDial value={feedSpeed} disabled={disabled} onChange={setFeedSpeed} />
+            <SpeedDial
+              value={feedSpeed}
+              disabled={disabled}
+              onChange={setFeedSpeed}
+              center={
+                <button
+                  type="button"
+                  className={isFeeding ? "feed-button feed-button--stop" : "feed-button"}
+                  onClick={isFeeding ? () => void store.stopFeed() : sendFeed}
+                  disabled={!snapshot.isConnected}
+                >
+                  <span className="feed-button-value" aria-hidden="true">
+                    {feedSpeed}<span className="feed-button-unit">%</span>
+                  </span>
+                  <span className="feed-button-label">{isFeeding ? "Stop" : "Feed"}</span>
+                </button>
+              }
+            />
           </div>
           <div className="field field--wheel">
             <span id="duration-label">Feed duration</span>
@@ -64,15 +81,6 @@ export function ControlsView() {
       </section>
 
       <section className="action-row" aria-label="Feed actions">
-        {isFeeding ? (
-          <button type="button" className="button button--danger button--large" onClick={() => void store.stopFeed()}>
-            Stop
-          </button>
-        ) : (
-          <button type="button" className="button button--primary button--large" onClick={sendFeed} disabled={!snapshot.isConnected}>
-            Feed
-          </button>
-        )}
         {!confirmClearJam ? (
           <button
             type="button"
