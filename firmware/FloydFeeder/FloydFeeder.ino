@@ -13,12 +13,13 @@
     Battery  4S Molicel INR-18650-P26A: 14.4 V nominal, 16.8 V full, 10.0 V empty (2.5 V/cell).
     Driver   HC-160A S2 dual H-bridge: 9-30 V supply, 3.3/5 V inputs, PWM duty 0-98 %
              (above 98 % or below 9 V the module shuts off). Fed from the 20 A buck.
+             Bench-tested with OPTO_INVERTED = false (ESP32 HIGH = driver HIGH).
     Impeller RS-775 12 V: about 1 A free running, about 30 A stalled.
     Auger    12 V 27 rpm geared motor.
     Isolation Six PC817 optocouplers, one per driver input (A, B, PA, a, b, Pa); no signal wire
              joins the ESP32 to the driver. Both bucks share the battery negative, so the grounds
              still meet at the battery. OPTO_INVERTED sets the polarity for all six.
-             The PC817 switches in microseconds, so the PWM runs at 1 kHz instead of the driver's 15 kHz.
+             The PC817 is slow, so the PWM runs at 1 kHz instead of the driver's 15 kHz.
     Button   One momentary (self-reset) start button to GND. There is no stop button.
 
   Wiring (SuperMini GPIO numbers; each line goes ESP32 -> PC817 -> driver)
@@ -41,7 +42,11 @@
   Behaviour
     Button A : start a feed with the defaults below (ignored while the motors run).
                To stop, use the app.
-    Feed     : pre-spin (impeller only) -> feeding (impeller + auger) -> post-spin (impeller only).
+    Feed     : 1. pre-spin  impeller only, at least FEED_MIN_PRE_MS (2.5 s) so its start current settles
+               2. feeding   impeller + auger forward for the app's feed duration (button: 5 s)
+               3. post-spin auger off, impeller on for 0.5 s to throw the seeds left in it
+               4. idle      both motors braked
+    Speeds   : impeller capped at IMPELLER_MAX_PERCENT (75 %) driver duty, auger at AUGER_MAX_PERCENT.
     Clear jam: from the app only; auger in reverse, impeller braked.
     Speed-ups ramp over MOTOR_RAMP_*_MS so the RS-775 start current stays under the 20 A buck's limit.
     Stops and slow-downs apply at once.
@@ -56,7 +61,7 @@
     ...9145 Schedules READ/WRITE  pages: uint16 LE index, uint16 LE total, <=480 bytes JSON
     ...9147 Time      WRITE   uint32 LE Unix seconds [+ int16 LE UTC offset in minutes]
     ...9148 Feed log  NOTIFY  {"type":"control_response","data":{"action":"feed_complete",...}}
-  Speeds on the wire are 0-1023 and map to 0-98 % driver duty.
+  Speeds on the wire are 0-1023: 1023 is 75 % driver duty for the impeller, 98 % for the auger.
 */
 
 #include <Arduino.h>
@@ -92,28 +97,30 @@ const uint16_t PWM_MAX = 1023;                 // web app speed range
 const uint32_t MOTOR_PWM_HZ = 1000;
 const uint8_t MOTOR_PWM_BITS = 10;
 const uint16_t PWM_FULL = (1u << MOTOR_PWM_BITS) - 1;                 // 1023 = always on
-// Highest duty sent to either motor. The HC-160A switches itself off above 98 %.
-// If a motor cuts out at 100 % in the app, lower this (the PC817 can stretch short pulses).
-const uint32_t MOTOR_MAX_PERCENT = 98;
-const uint16_t MOTOR_MAX_DUTY = (1u << MOTOR_PWM_BITS) * MOTOR_MAX_PERCENT / 100u;
+// Highest driver duty per motor; the app's 0-1023 scales onto 0..this. Hard safety ceilings.
+// Impeller: 75 % (191/255 on the bench test). Auger: 98 %, the HC-160A switches itself off above that.
+const uint32_t IMPELLER_MAX_PERCENT = 75;
+const uint32_t AUGER_MAX_PERCENT = 98;
 // Polarity of all six PC817 lines (enables and PWM). See "Opto polarity" in the header for the test.
-// true: the PC817 pulls the driver input LOW while the ESP32 pin is HIGH, so every level is inverted.
-const bool OPTO_INVERTED = true;
+// false (bench-tested): ESP32 HIGH = driver HIGH. true: every level is inverted.
+const bool OPTO_INVERTED = false;
 // Time for a speed-up from 0 to full. The RS-775 draws about 30 A stalled; the buck gives 20 A.
 const uint32_t MOTOR_RAMP_IMPELLER_MS = 800;
 const uint32_t MOTOR_RAMP_AUGER_MS = 300;
 const uint32_t MOTOR_RAMP_TICK_MS = 10;
-const uint16_t FEED_DEFAULT_AUGER = 768;       // 75 %
-const uint16_t FEED_DEFAULT_IMPELLER = 1023;   // 100 %
-const uint32_t FEED_DEFAULT_PRE_MS = 1500;
-const uint32_t FEED_DEFAULT_FEED_MS = 3000;
-const uint32_t FEED_DEFAULT_POST_MS = 1500;
+const uint16_t FEED_DEFAULT_AUGER = 512;       // 50 % of the app range, about 49 % duty
+const uint16_t FEED_DEFAULT_IMPELLER = 1023;   // full app range = the 75 % impeller cap
+// Impeller alone before the auger starts, so its start current settles. Feeds never use less.
+const uint32_t FEED_MIN_PRE_MS = 2500;
+const uint32_t FEED_DEFAULT_PRE_MS = FEED_MIN_PRE_MS;
+const uint32_t FEED_DEFAULT_FEED_MS = 5000;    // Button A feed
+const uint32_t FEED_DEFAULT_POST_MS = 500;     // impeller clears the last seeds
 const uint32_t FEED_MAX_MS = 30000;
 const uint32_t SPIN_MAX_MS = 10000;
 const uint16_t JAM_DEFAULT_SPEED = 768;
 const uint32_t JAM_DEFAULT_MS = 2000;
 const uint32_t JAM_MAX_MS = 10000;
-const uint32_t DIRECTION_DEAD_TIME_MS = 80;    // brake time between forward and reverse
+const uint32_t DIRECTION_DEAD_TIME_MS = 500;   // brake time between forward and reverse (bench-tested)
 const uint32_t DEBOUNCE_MS = 40;
 const uint32_t TELEMETRY_DEFAULT_MS = 2000;
 // Used only until the web app sends the browser's UTC offset (minutes east of UTC).
@@ -135,16 +142,19 @@ const time_t TIME_VALID_AFTER = 1600000000;    // clock counts as synced after S
 
 // ---------------------------------------------------------------- motors
 bool telemetryDirty = true;  // set when telemetry should be sent on the next loop
-Motor impeller = {PIN_IMPELLER_FWD, PIN_IMPELLER_REV, PIN_IMPELLER_PWM, DIR_BRAKE, 0, 0, MOTOR_RAMP_IMPELLER_MS};
-Motor auger = {PIN_AUGER_FWD, PIN_AUGER_REV, PIN_AUGER_PWM, DIR_BRAKE, 0, 0, MOTOR_RAMP_AUGER_MS};
+Motor impeller = {PIN_IMPELLER_FWD, PIN_IMPELLER_REV, PIN_IMPELLER_PWM, DIR_BRAKE, 0, 0, MOTOR_RAMP_IMPELLER_MS,
+                  IMPELLER_MAX_PERCENT};
+Motor auger = {PIN_AUGER_FWD, PIN_AUGER_REV, PIN_AUGER_PWM, DIR_BRAKE, 0, 0, MOTOR_RAMP_AUGER_MS,
+               AUGER_MAX_PERCENT};
 
 const char* directionName(Direction d) {
   return d == DIR_FORWARD ? "forward" : d == DIR_REVERSE ? "reverse" : "brake";
 }
 
-// Maps a 0-1023 speed to the ESP32 pin duty: capped at 98 % at the driver, inverted for the PC817.
-uint32_t pinDutyFor(uint16_t speed) {
-  uint32_t driverDuty = (uint32_t)speed * MOTOR_MAX_DUTY / PWM_MAX;
+// Maps a 0-1023 speed to the ESP32 pin duty: scaled onto the motor's cap, inverted for the PC817.
+uint32_t pinDutyFor(uint16_t speed, uint32_t maxPercent) {
+  uint32_t maxDuty = (1u << MOTOR_PWM_BITS) * min<uint32_t>(maxPercent, 98) / 100u;
+  uint32_t driverDuty = (uint32_t)min<uint16_t>(speed, PWM_MAX) * maxDuty / PWM_MAX;
   return OPTO_INVERTED ? PWM_FULL - driverDuty : driverDuty;
 }
 
@@ -155,7 +165,7 @@ void writeEnable(uint8_t pin, bool driverHigh) {
 
 void writeSpeed(Motor& m, uint16_t speed) {
   m.speed = speed;
-  ledcWrite(m.pwmPin, pinDutyFor(speed));
+  ledcWrite(m.pwmPin, pinDutyFor(speed, m.maxPercent));
 }
 
 // Never drives both enables HIGH at the driver: both go LOW (brake) before the new one goes HIGH.
@@ -359,7 +369,7 @@ bool startFeed(const FeedJob& next) {
   job = next;
   job.augerSpeed = min<uint16_t>(job.augerSpeed, PWM_MAX);
   job.impellerSpeed = min<uint16_t>(job.impellerSpeed, PWM_MAX);
-  job.preMs = min(job.preMs, SPIN_MAX_MS);
+  job.preMs = constrain(job.preMs, FEED_MIN_PRE_MS, SPIN_MAX_MS);
   job.feedMs = min(job.feedMs, FEED_MAX_MS);
   job.postMs = min(job.postMs, SPIN_MAX_MS);
   Serial.printf("[feed] start (%s) auger=%u impeller=%u feed=%lums\n", job.source,
@@ -773,7 +783,8 @@ void setup() {
   Serial.begin(115200);
   if (!ledcAttach(PIN_IMPELLER_PWM, MOTOR_PWM_HZ, MOTOR_PWM_BITS) ||
       !ledcAttach(PIN_AUGER_PWM, MOTOR_PWM_HZ, MOTOR_PWM_BITS) ||
-      !ledcWrite(PIN_IMPELLER_PWM, pinDutyFor(0)) || !ledcWrite(PIN_AUGER_PWM, pinDutyFor(0))) {
+      !ledcWrite(PIN_IMPELLER_PWM, pinDutyFor(0, IMPELLER_MAX_PERCENT)) ||
+      !ledcWrite(PIN_AUGER_PWM, pinDutyFor(0, AUGER_MAX_PERCENT))) {
     for (;;) {
       Serial.println("[motor] Could not initialize PWM. Motors remain braked.");
       delay(1000);
@@ -783,6 +794,8 @@ void setup() {
 
   delay(200);
   Serial.println("\nFloyd Feeder (ESP32-S3 SuperMini)");
+  Serial.printf("Impeller cap %lu%%, auger cap %lu%%, opto %s\n", (unsigned long)IMPELLER_MAX_PERCENT,
+                (unsigned long)AUGER_MAX_PERCENT, OPTO_INVERTED ? "inverted" : "direct");
 
   commandQueue = xQueueCreate(4, sizeof(CommandBuffer));
   prefs.begin("floyd", false);

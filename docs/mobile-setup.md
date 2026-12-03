@@ -32,12 +32,19 @@ The firmware brakes a motor with both direction inputs low at the driver and swi
 
 | Reading | Output wiring | Setting | While the SuperMini is off or resetting |
 | --- | --- | --- | --- |
-| About 0 V | Resistor from the input to driver GND | `false` | All inputs low: braked, 0% PWM |
-| About 5 V | Resistor from the input to driver 5 V | `true` (default) | A = B = high and PA/Pa high |
+| About 0 V | Resistor from the input to driver GND | `false` (default, bench-tested) | All inputs low: braked, 0% PWM |
+| About 5 V | Resistor from the input to driver 5 V | `true` | A = B = high and PA/Pa high |
 
 The resistor-to-GND wiring is the safer choice, because the motors stay braked while the SuperMini boots. With the resistor-to-5 V wiring, check what the HC-160A does with A and B both high before you power the motors.
 
-The PC817 is slow, so the sketch uses 1 kHz PWM. Both motors are capped at 98% duty (`MOTOR_MAX_PERCENT`), because the HC-160A switches off above 98%. Speed-ups ramp over 0.8 s for the impeller and 0.3 s for the auger, which keeps the RS-775 start current within the 20 A buck. The app still sends speeds from 0 to 1023.
+The PC817 is slow, so the sketch uses 1 kHz PWM. The impeller is capped at 75% duty (`IMPELLER_MAX_PERCENT`) and the auger at 98% (`AUGER_MAX_PERCENT`), because the HC-160A switches off above 98%. The app still sends speeds from 0 to 1023, and 1023 maps to each motor's cap, so 100% on the Feed speed dial is 75% at the impeller. Speed-ups ramp over 0.8 s for the impeller and 0.3 s for the auger, which keeps the RS-775 start current within the 20 A buck.
+
+Each feed runs in four steps:
+
+1. The impeller spins up alone for 2.5 s so its start current settles. The firmware never uses less, whatever the app or a schedule sends.
+2. The auger runs forward at 50% with the impeller for the feed duration set in the app (Button A: 5 s).
+3. The auger stops and the impeller runs 0.5 s more to throw the seeds left in it.
+4. Both motors brake.
 
 Power: the 4S Molicel P26A pack gives 16.8 V full and 10.0 V empty. Set the 20 A buck to 12 V for the driver and motors; the HC-160A needs at least 9 V. The mini 5 V buck feeds the SuperMini 5V pin.
 

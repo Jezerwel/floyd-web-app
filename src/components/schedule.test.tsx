@@ -94,11 +94,11 @@ describe("ScheduleView", () => {
       label: "Morning feed",
       time: "08:30",
       daysOfWeek: "1",
-      augerSpeed: 768,
+      augerSpeed: 512,
       impellerSpeed: 1023,
-      preSpinMs: 1500,
+      preSpinMs: 2500,
       feedMs: 7000,
-      postSpinMs: 1500,
+      postSpinMs: 500,
       enabled: true,
     });
     expect(screen.getByText("7 s feed")).toBeInTheDocument();

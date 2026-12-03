@@ -12,6 +12,7 @@ struct Motor {
   uint16_t speed;   // 0-1023, applied now
   uint16_t target;  // 0-1023, reached by ramping up
   uint32_t rampMs;  // time for a ramp from 0 to full
+  uint32_t maxPercent;  // driver duty at speed 1023 (hard ceiling)
 };
 
 enum Phase : uint8_t { PHASE_IDLE, PHASE_PRE_SPIN, PHASE_FEEDING, PHASE_POST_SPIN, PHASE_JAM_CLEAR };

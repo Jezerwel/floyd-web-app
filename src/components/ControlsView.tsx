@@ -1,12 +1,11 @@
 import { useState } from "react";
 import { useFeederSnapshot, useFeederStore } from "@/state/feeder-context";
 import { DurationWheel } from "./DurationWheel";
+import { FEED_AUGER_SPEED, FEED_POST_SPIN_MS, FEED_PRE_SPIN_MS } from "./feed-duration";
 import { SpeedDial } from "./SpeedDial";
 import { StatusBanner } from "./StatusBanner";
 
 const PWM_SCALE = 10.23;
-// The auger has no speed control in the UI; send the firmware default (75 %).
-const AUGER_SPEED_PWM = 768;
 
 function motorLabel(motorState: string | undefined): string {
   const labels: Record<string, string> = {
@@ -29,11 +28,11 @@ export function ControlsView() {
   function sendFeed(): void {
     if (!snapshot.isConnected || isFeeding) return;
     void store.startFeed({
-      augerSpeed: AUGER_SPEED_PWM,
+      augerSpeed: FEED_AUGER_SPEED,
       impellerSpeed: Math.round(feedSpeed * PWM_SCALE),
-      preSpinMs: 1500,
+      preSpinMs: FEED_PRE_SPIN_MS,
       feedMs: feedDuration * 1000,
-      postSpinMs: 1500,
+      postSpinMs: FEED_POST_SPIN_MS,
     });
   }
 

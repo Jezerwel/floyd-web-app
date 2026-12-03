@@ -9,7 +9,7 @@ import {
 import { useFeederSnapshot, useFeederStore } from "@/state/feeder-context";
 import type { FeederSnapshot } from "@/state/feeder-store";
 import { DurationWheel } from "./DurationWheel";
-import { msToWheelSeconds } from "./feed-duration";
+import { FEED_AUGER_SPEED, FEED_POST_SPIN_MS, FEED_PRE_SPIN_MS, msToWheelSeconds } from "./feed-duration";
 import { StatusBanner } from "./StatusBanner";
 
 const DAY_LABELS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
@@ -90,11 +90,11 @@ function ScheduleEditor({ snapshot }: { snapshot: FeederSnapshot }) {
       label: form.label.trim(),
       time: form.time,
       daysOfWeek: form.daysOfWeek,
-      augerSpeed: existing?.augerSpeed ?? 768,
+      augerSpeed: FEED_AUGER_SPEED,
       impellerSpeed: existing?.impellerSpeed ?? 1023,
-      preSpinMs: existing?.preSpinMs ?? 1500,
+      preSpinMs: FEED_PRE_SPIN_MS,
       feedMs: form.feedSeconds * 1000,
-      postSpinMs: existing?.postSpinMs ?? 1500,
+      postSpinMs: FEED_POST_SPIN_MS,
       enabled: form.enabled,
     };
     const validationErrors = validateSchedule(schedule);

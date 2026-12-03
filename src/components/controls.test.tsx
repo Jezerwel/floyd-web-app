@@ -91,11 +91,11 @@ describe("ControlsView", () => {
     expect(transport.commands[0]).toMatchObject({
       action: "start_feed",
       parameters: {
-        augerSpeed: 768,
+        augerSpeed: 512,
         impellerSpeed: Math.round(80 * 10.23),
-        preSpinMs: 1500,
+        preSpinMs: 2500,
         feedMs: 12000,
-        postSpinMs: 1500,
+        postSpinMs: 500,
       },
     });
     store.dispose();
