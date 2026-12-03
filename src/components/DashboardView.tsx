@@ -41,7 +41,6 @@ export function DashboardView() {
   ];
   const buttons = [
     { name: "Button A", role: "start", pressed: data.buttonAPressed },
-    { name: "Button B", role: "stop", pressed: data.buttonBPressed },
   ];
 
   return (

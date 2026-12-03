@@ -13,19 +13,31 @@ The feeder requires authenticated Bluetooth writes for motor commands, schedules
 
 ## ESP32-S3 SuperMini and HC-160A S2 wiring
 
+Every driver input goes through its own PC817 optocoupler, so no signal wire joins the SuperMini to the driver. Both bucks run from the same battery and share its negative, so the two grounds still meet at the battery. The optos keep motor current off the signal lines.
+
 | Signal | SuperMini pin | Driver control input |
 | --- | --- | --- |
-| Impeller forward | GPIO3 | A |
-| Impeller reverse | GPIO1 | B |
-| Impeller PWM | GPIO4, through a PC817 | PA |
-| Auger forward | GPIO8 | a |
-| Auger reverse | GPIO9 | b |
-| Auger PWM | GPIO5, through a PC817 | Pa |
-| Ground | GND | G |
+| Impeller forward | GPIO2 | A |
+| Impeller reverse | GPIO4 | B |
+| Impeller PWM | GPIO1 | PA |
+| Auger forward | GPIO6 | a |
+| Auger reverse | GPIO5 | b |
+| Auger PWM | GPIO7 | Pa |
 
-Button A (start) connects GPIO6 to GND when pressed. Button B (stop) connects GPIO7 to GND when pressed. Internal pull-ups hold both pins high when released. The firmware brakes a motor with both direction outputs low and switches direction with PWM off. It never drives both direction outputs high. Add 10 kΩ pull-downs on A, B, a and b so the motors stay braked while the SuperMini resets.
+Button A (start) connects GPIO8 to GND when pressed. The internal pull-up holds the pin high when released. There is no stop button; stop a feed from the app. None of these pins are boot strapping pins.
 
-Each PC817 pulls its PWM input low while the SuperMini pin is high, so the firmware inverts the PWM (`PWM_INVERTED`). The PC817 is slow, so the sketch uses 1 kHz PWM. Both motors are capped at 98% duty (`MOTOR_MAX_PERCENT`), because the HC-160A switches off above 98%. Speed-ups ramp over 0.8 s for the impeller and 0.3 s for the auger, which keeps the RS-775 start current within the 20 A buck. The app still sends speeds from 0 to 1023.
+The firmware brakes a motor with both direction inputs low at the driver and switches direction with PWM off. It never drives both direction inputs high.
+
+`OPTO_INVERTED` in the sketch sets the polarity of all six PC817 lines. To check it, unplug the SuperMini and measure driver input A to driver GND:
+
+| Reading | Output wiring | Setting | While the SuperMini is off or resetting |
+| --- | --- | --- | --- |
+| About 0 V | Resistor from the input to driver GND | `false` | All inputs low: braked, 0% PWM |
+| About 5 V | Resistor from the input to driver 5 V | `true` (default) | A = B = high and PA/Pa high |
+
+The resistor-to-GND wiring is the safer choice, because the motors stay braked while the SuperMini boots. With the resistor-to-5 V wiring, check what the HC-160A does with A and B both high before you power the motors.
+
+The PC817 is slow, so the sketch uses 1 kHz PWM. Both motors are capped at 98% duty (`MOTOR_MAX_PERCENT`), because the HC-160A switches off above 98%. Speed-ups ramp over 0.8 s for the impeller and 0.3 s for the auger, which keeps the RS-775 start current within the 20 A buck. The app still sends speeds from 0 to 1023.
 
 Power: the 4S Molicel P26A pack gives 16.8 V full and 10.0 V empty. Set the 20 A buck to 12 V for the driver and motors; the HC-160A needs at least 9 V. The mini 5 V buck feeds the SuperMini 5V pin.
 

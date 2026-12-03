@@ -108,7 +108,6 @@ export class DemoTransport implements FeederTransport {
         augerDirection: this.state.auger,
         impellerDirection: this.state.impeller,
         buttonAPressed: false,
-        buttonBPressed: false,
       },
     });
   }

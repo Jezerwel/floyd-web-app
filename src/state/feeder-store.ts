@@ -458,7 +458,6 @@ export class FeederStore {
           augerDirection: asMotorDirection(data.augerDirection) ?? previous.augerDirection,
           impellerDirection: asMotorDirection(data.impellerDirection) ?? previous.impellerDirection,
           buttonAPressed: asBoolean(data.buttonAPressed) ?? previous.buttonAPressed,
-          buttonBPressed: asBoolean(data.buttonBPressed) ?? previous.buttonBPressed,
           lastUpdate: message.timestamp,
           esp32Connected: true,
         },

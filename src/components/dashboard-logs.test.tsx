@@ -49,7 +49,7 @@ afterEach(() => {
 // Exact telemetry JSON the feeder sketch sends (firmware/FloydFeeder/FloydFeeder.ino).
 const SKETCH_TELEMETRY = JSON.parse(
   '{"type":"sensor_data","data":{"motorState":"jam_clear","augerSpeed":768,"impellerSpeed":0,' +
-    '"augerDirection":"reverse","impellerDirection":"brake","buttonAPressed":false,"buttonBPressed":true}}',
+    '"augerDirection":"reverse","impellerDirection":"brake","buttonAPressed":true}}',
 ) as DeviceMessage;
 
 describe("DashboardView", () => {
@@ -69,8 +69,8 @@ describe("DashboardView", () => {
     const impeller = screen.getByRole("article", { name: "Impeller motor" });
     expect(impeller).toHaveTextContent("Brake");
     expect(impeller).toHaveTextContent("0%");
-    expect(screen.getByRole("group", { name: "Button A (start)" })).toHaveTextContent("Released");
-    expect(screen.getByRole("group", { name: "Button B (stop)" })).toHaveTextContent("Pressed");
+    expect(screen.getByRole("group", { name: "Button A (start)" })).toHaveTextContent("Pressed");
+    expect(screen.queryByRole("group", { name: /Button B/ })).not.toBeInTheDocument();
     expect(screen.getByText("Unclogging")).toBeInTheDocument();
     expect(screen.queryByText(/temperature/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/food remaining/i)).not.toBeInTheDocument();

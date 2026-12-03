@@ -65,8 +65,6 @@ export interface DeviceData {
   impellerDirection?: MotorDirection;
   /** Physical Button A (start). */
   buttonAPressed?: boolean;
-  /** Physical Button B (stop). */
-  buttonBPressed?: boolean;
   wifiRssi?: number;
   feederConfig?: FeederConfig;
   lastUpdate?: number;

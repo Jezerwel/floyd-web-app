@@ -15,25 +15,32 @@
              (above 98 % or below 9 V the module shuts off). Fed from the 20 A buck.
     Impeller RS-775 12 V: about 1 A free running, about 30 A stalled.
     Auger    12 V 27 rpm geared motor.
-    PWM link PC817 optocoupler per PWM line, wired to pull PA/Pa LOW when the ESP32 pin is HIGH,
-             so the PWM is inverted in software (PWM_INVERTED). The PC817 switches in microseconds,
-             so the PWM runs at 1 kHz instead of the driver's 15 kHz.
-    Buttons  Two momentary (self-reset) buttons to GND.
+    Isolation Six PC817 optocouplers, one per driver input (A, B, PA, a, b, Pa); no signal wire
+             joins the ESP32 to the driver. Both bucks share the battery negative, so the grounds
+             still meet at the battery. OPTO_INVERTED sets the polarity for all six.
+             The PC817 switches in microseconds, so the PWM runs at 1 kHz instead of the driver's 15 kHz.
+    Button   One momentary (self-reset) start button to GND. There is no stop button.
 
-  Wiring (SuperMini GPIO numbers; connect SuperMini GND to driver G)
-    GPIO3 - Impeller Forward Enable (A)  GPIO8 - Auger Forward Enable (a)
-    GPIO1 - Impeller Reverse Enable (B)  GPIO9 - Auger Reverse Enable (b)
-    GPIO4 - Impeller PWM -> PC817 -> PA  GPIO5 - Auger PWM -> PC817 -> Pa
-    GPIO6 - Button A (start)             GPIO7 - Button B (stop)
-  GPIO3 is a boot strapping pin; the driver input it feeds is high impedance, so boot is unaffected.
-  Recommended: 10 kOhm pull-downs on A, B, a, b so the bridge stays braked while the ESP32 resets.
+  Wiring (SuperMini GPIO numbers; each line goes ESP32 -> PC817 -> driver)
+    GPIO2 - Impeller Forward Enable (A)  GPIO6 - Auger Forward Enable (a)
+    GPIO4 - Impeller Reverse Enable (B)  GPIO5 - Auger Reverse Enable (b)
+    GPIO1 - Impeller PWM (PA)            GPIO7 - Auger PWM (Pa)
+    GPIO8 - Button A (start)
+  None of these are boot strapping pins (GPIO0, 3, 45, 46).
 
-  Enable pins:  A=0,B=0 brake | A=1,B=0 forward | A=0,B=1 reverse | A=1,B=1 never driven
-  Buttons:      inverted logic, pressed = LOW (internal pull-up, wire button to GND)
+  Opto polarity (OPTO_INVERTED). Test: ESP32 unplugged, measure driver A to driver GND.
+    About 0 V: output resistor goes to driver GND, ESP32 HIGH = driver HIGH -> OPTO_INVERTED = false.
+               While the ESP32 is off or resetting the driver sees all inputs LOW: braked, 0 % PWM.
+    About 5 V: output resistor goes to driver 5 V, ESP32 HIGH = driver LOW  -> OPTO_INVERTED = true.
+               While the ESP32 is off or resetting the driver sees A=B=1 and PA/Pa held HIGH.
+               Check what the HC-160A does with A=B=1 before you trust this wiring.
+
+  Enable pins (at the driver): A=0,B=0 brake | A=1,B=0 forward | A=0,B=1 reverse | A=1,B=1 never driven
+  Button:       inverted logic, pressed = LOW (internal pull-up, wire button to GND)
 
   Behaviour
     Button A : start a feed with the defaults below (ignored while the motors run).
-    Button B : stop everything (feed or jam clear), motors braked.
+               To stop, use the app.
     Feed     : pre-spin (impeller only) -> feeding (impeller + auger) -> post-spin (impeller only).
     Clear jam: from the app only; auger in reverse, impeller braked.
     Speed-ups ramp over MOTOR_RAMP_*_MS so the RS-775 start current stays under the 20 A buck's limit.
@@ -44,7 +51,7 @@
     ...9141 Command   WRITE   {"action":..., "parameters":{...}, "timestamp":...}
     ...9142 Response  NOTIFY  {"type":"control_response"|"error","data":{...}}
     ...9143 Telemetry NOTIFY  {"type":"sensor_data","data":{motorState, augerSpeed, impellerSpeed,
-                                augerDirection, impellerDirection, buttonAPressed, buttonBPressed}}
+                                augerDirection, impellerDirection, buttonAPressed}}
     ...9144 Status    READ/NOTIFY
     ...9145 Schedules READ/WRITE  pages: uint16 LE index, uint16 LE total, <=480 bytes JSON
     ...9147 Time      WRITE   uint32 LE Unix seconds [+ int16 LE UTC offset in minutes]
@@ -70,14 +77,14 @@
 #endif
 
 // ---------------------------------------------------------------- pins
-const uint8_t PIN_IMPELLER_FWD = 3;   // A
-const uint8_t PIN_IMPELLER_REV = 1;   // B
-const uint8_t PIN_IMPELLER_PWM = 4;   // PA, through PC817
-const uint8_t PIN_AUGER_FWD = 8;      // a
-const uint8_t PIN_AUGER_REV = 9;      // b
-const uint8_t PIN_AUGER_PWM = 5;      // Pa, through PC817
-const uint8_t PIN_BUTTON_A = 6;       // start
-const uint8_t PIN_BUTTON_B = 7;       // stop
+// Every motor line goes through its own PC817 (see OPTO_INVERTED).
+const uint8_t PIN_IMPELLER_FWD = 2;   // A
+const uint8_t PIN_IMPELLER_REV = 4;   // B
+const uint8_t PIN_IMPELLER_PWM = 1;   // PA
+const uint8_t PIN_AUGER_FWD = 6;      // a
+const uint8_t PIN_AUGER_REV = 5;      // b
+const uint8_t PIN_AUGER_PWM = 7;      // Pa
+const uint8_t PIN_BUTTON_A = 8;       // start
 
 // ---------------------------------------------------------------- settings
 const uint16_t PWM_MAX = 1023;                 // web app speed range
@@ -89,8 +96,9 @@ const uint16_t PWM_FULL = (1u << MOTOR_PWM_BITS) - 1;                 // 1023 = 
 // If a motor cuts out at 100 % in the app, lower this (the PC817 can stretch short pulses).
 const uint32_t MOTOR_MAX_PERCENT = 98;
 const uint16_t MOTOR_MAX_DUTY = (1u << MOTOR_PWM_BITS) * MOTOR_MAX_PERCENT / 100u;
-// true: the PC817 pulls PA LOW while the ESP32 pin is HIGH, so the ESP32 sends the inverse duty.
-const bool PWM_INVERTED = true;
+// Polarity of all six PC817 lines (enables and PWM). See "Opto polarity" in the header for the test.
+// true: the PC817 pulls the driver input LOW while the ESP32 pin is HIGH, so every level is inverted.
+const bool OPTO_INVERTED = true;
 // Time for a speed-up from 0 to full. The RS-775 draws about 30 A stalled; the buck gives 20 A.
 const uint32_t MOTOR_RAMP_IMPELLER_MS = 800;
 const uint32_t MOTOR_RAMP_AUGER_MS = 300;
@@ -137,7 +145,12 @@ const char* directionName(Direction d) {
 // Maps a 0-1023 speed to the ESP32 pin duty: capped at 98 % at the driver, inverted for the PC817.
 uint32_t pinDutyFor(uint16_t speed) {
   uint32_t driverDuty = (uint32_t)speed * MOTOR_MAX_DUTY / PWM_MAX;
-  return PWM_INVERTED ? PWM_FULL - driverDuty : driverDuty;
+  return OPTO_INVERTED ? PWM_FULL - driverDuty : driverDuty;
+}
+
+// Sets an enable line to the level the driver must see, through the PC817.
+void writeEnable(uint8_t pin, bool driverHigh) {
+  digitalWrite(pin, driverHigh != OPTO_INVERTED ? HIGH : LOW);
 }
 
 void writeSpeed(Motor& m, uint16_t speed) {
@@ -145,18 +158,18 @@ void writeSpeed(Motor& m, uint16_t speed) {
   ledcWrite(m.pwmPin, pinDutyFor(speed));
 }
 
-// Never sets both enable pins HIGH: both go LOW (brake) before the new one goes HIGH.
+// Never drives both enables HIGH at the driver: both go LOW (brake) before the new one goes HIGH.
 // Slow-downs and stops apply at once; speed-ups ramp in updateRamps().
 void setMotor(Motor& m, Direction dir, uint16_t speed) {
   if (dir == DIR_BRAKE) speed = 0;
   if (speed > PWM_MAX) speed = PWM_MAX;
   if (dir != m.dir) {
     writeSpeed(m, 0);
-    digitalWrite(m.fwdPin, LOW);
-    digitalWrite(m.revPin, LOW);
+    writeEnable(m.fwdPin, false);
+    writeEnable(m.revPin, false);
     if (m.dir != DIR_BRAKE && dir != DIR_BRAKE) delay(DIRECTION_DEAD_TIME_MS);  // forward <-> reverse
-    if (dir == DIR_FORWARD) digitalWrite(m.fwdPin, HIGH);
-    if (dir == DIR_REVERSE) digitalWrite(m.revPin, HIGH);
+    if (dir == DIR_FORWARD) writeEnable(m.fwdPin, true);
+    if (dir == DIR_REVERSE) writeEnable(m.revPin, true);
     m.dir = dir;
   }
   m.target = speed;
@@ -233,7 +246,6 @@ void enterPhase(Phase next) {
 
 // ---------------------------------------------------------------- buttons (state)
 Button buttonA = {PIN_BUTTON_A, false, false, 0};
-Button buttonB = {PIN_BUTTON_B, false, false, 0};
 
 // ---------------------------------------------------------------- BLE state
 BLEServer* bleServer = nullptr;
@@ -308,7 +320,6 @@ void sendTelemetry() {
   data["augerDirection"] = directionName(auger.dir);
   data["impellerDirection"] = directionName(impeller.dir);
   data["buttonAPressed"] = buttonA.pressed;
-  data["buttonBPressed"] = buttonB.pressed;
   sendJson(telemetryChar, doc);
   lastTelemetryAt = millis();
   telemetryDirty = false;
@@ -417,12 +428,7 @@ bool pollButton(Button& b) {
 }
 
 void updateButtons() {
-  // Button B (stop) is read first, so pressing both together stops.
-  if (pollButton(buttonB) && phase != PHASE_IDLE) {
-    if (phase == PHASE_JAM_CLEAR) sendControlResponse("clear_jam", false);
-    stopAll("Stopped by Button B");
-  }
-  if (pollButton(buttonA) && phase == PHASE_IDLE && !buttonB.pressed) {
+  if (pollButton(buttonA) && phase == PHASE_IDLE) {
     startFeed({FEED_DEFAULT_AUGER, FEED_DEFAULT_IMPELLER, FEED_DEFAULT_PRE_MS,
                FEED_DEFAULT_FEED_MS, FEED_DEFAULT_POST_MS, "button"});
   }
@@ -752,18 +758,18 @@ void setupBle() {
 
 // ---------------------------------------------------------------- setup / loop
 void setup() {
-  // Motors off before anything else: enables LOW (brake) and PWM 0.
-  const uint8_t outputs[] = {
-    PIN_IMPELLER_FWD, PIN_IMPELLER_REV, PIN_IMPELLER_PWM,
-    PIN_AUGER_FWD, PIN_AUGER_REV, PIN_AUGER_PWM,
-  };
-  for (uint8_t pin : outputs) {
+  // Motors off before anything else: driver enables LOW (brake) and driver PWM 0,
+  // which is ESP32 pin HIGH on every line when the PC817s invert.
+  const uint8_t enables[] = {PIN_IMPELLER_FWD, PIN_IMPELLER_REV, PIN_AUGER_FWD, PIN_AUGER_REV};
+  for (uint8_t pin : enables) {
     pinMode(pin, OUTPUT);
-    digitalWrite(pin, LOW);
+    writeEnable(pin, false);
   }
-  // Idle level for the PWM pins: driver duty 0 (pin HIGH when inverted through the PC817).
-  digitalWrite(PIN_IMPELLER_PWM, PWM_INVERTED ? HIGH : LOW);
-  digitalWrite(PIN_AUGER_PWM, PWM_INVERTED ? HIGH : LOW);
+  const uint8_t pwms[] = {PIN_IMPELLER_PWM, PIN_AUGER_PWM};
+  for (uint8_t pin : pwms) {
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, OPTO_INVERTED ? HIGH : LOW);
+  }
   Serial.begin(115200);
   if (!ledcAttach(PIN_IMPELLER_PWM, MOTOR_PWM_HZ, MOTOR_PWM_BITS) ||
       !ledcAttach(PIN_AUGER_PWM, MOTOR_PWM_HZ, MOTOR_PWM_BITS) ||
@@ -774,7 +780,6 @@ void setup() {
     }
   }
   pinMode(PIN_BUTTON_A, INPUT_PULLUP);
-  pinMode(PIN_BUTTON_B, INPUT_PULLUP);
 
   delay(200);
   Serial.println("\nFloyd Feeder (ESP32-S3 SuperMini)");

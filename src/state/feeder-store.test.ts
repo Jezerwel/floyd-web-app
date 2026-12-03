@@ -111,7 +111,6 @@ const sensorMessage = (timestamp: number, overrides: Record<string, unknown> = {
     augerDirection: "forward",
     impellerDirection: "forward",
     buttonAPressed: true,
-    buttonBPressed: false,
     ...overrides,
   },
 });
@@ -184,7 +183,6 @@ describe("FeederStore", () => {
       augerDirection: "forward",
       impellerDirection: "forward",
       buttonAPressed: true,
-      buttonBPressed: false,
       wifiRssi: -55,
       esp32Connected: true,
     });
