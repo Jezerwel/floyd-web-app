@@ -1,4 +1,5 @@
 import { Capacitor } from "@capacitor/core";
+import { FEEDER_SLEEP_MINUTES } from "@/protocol";
 import { useFeederSnapshot, useFeederStore } from "@/state/feeder-context";
 import { StatusBanner } from "./StatusBanner";
 
@@ -68,6 +69,11 @@ export function ConnectionPanel() {
         </StatusBanner>
       ) : null}
 
+      <p className="connection-note">
+        {snapshot.isConnected
+          ? `The feeder stays awake while connected and sleeps ${FEEDER_SLEEP_MINUTES} minutes after you disconnect. Scheduled feeds still run while it sleeps.`
+          : `Feeder not showing up? It may be asleep: it sleeps after ${FEEDER_SLEEP_MINUTES} minutes without the app. Press its button once to wake it (that press doesn’t feed), then connect.`}
+      </p>
       {!snapshot.isConnected || snapshot.clockSyncPending ? (
         <p className="connection-note">
           Asked for a pairing code? It is printed in the feeder’s serial monitor at 115200 baud.

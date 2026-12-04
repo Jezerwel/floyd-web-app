@@ -557,7 +557,7 @@ export class FeederStore {
     ) {
       this.enterConnectionError(
         "connection_lost",
-        "Connection lost after multiple reconnect attempts. Make sure the feeder is powered on and nearby.",
+        "Connection lost after multiple reconnect attempts. The feeder may be asleep: press its button to wake it, then retry.",
       );
       return;
     }
@@ -577,7 +577,7 @@ export class FeederStore {
       ) {
         this.enterConnectionError(
           "connection_lost",
-          "Connection lost after multiple reconnect attempts. Make sure the feeder is powered on and nearby.",
+          "Connection lost after multiple reconnect attempts. The feeder may be asleep: press its button to wake it, then retry.",
         );
       } else {
         this.setConnectionState("scanning");

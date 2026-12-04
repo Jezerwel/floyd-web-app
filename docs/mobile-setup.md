@@ -46,6 +46,13 @@ Each feed runs in four steps:
 3. The auger stops and the impeller runs 0.5 s more to throw the seeds left in it.
 4. Both motors brake.
 
+Sleep: after 5 minutes with no feed running and no app connected, the SuperMini goes into deep sleep and its Bluetooth turns off. It stays awake while the app is connected.
+
+- Press Button A once to wake it. That press only wakes it and does not feed; connect the app within 5 minutes.
+- It wakes on its own about a minute before the next enabled schedule, runs the feed, and sleeps again 5 minutes later.
+- The clock and schedules survive sleep. The sleep clock is less accurate than the awake one, so a scheduled feed can be a little off the exact minute. The app corrects the clock every time it connects. A full power loss still clears the clock until the app connects.
+- The motor lines are held off while it sleeps. With USB plugged in, the serial port disconnects while it sleeps.
+
 Power: the 4S Molicel P26A pack gives 16.8 V full and 10.0 V empty. Set the 20 A buck to 12 V for the driver and motors; the HC-160A needs at least 9 V. The mini 5 V buck feeds the SuperMini 5V pin.
 
 [ESP32-S3 SuperMini pinout](https://qualityrcparts.com/esp32-s3-supermini-pinout/) · [HC-160A S2 connection diagrams](https://manuals.plus/m/f920b7568c6751c3a585a1ad914baef40151562fe72caf1b8724f64f3e78afcb.pdf) · [PC817 datasheet](https://media.digikey.com/pdf/Data%20Sheets/Sharp%20PDFs/PC817%20Series.pdf) · [Molicel P26A datasheet](https://www.molicel.com/wp-content/uploads/INR18650P26A_1.4_Product-Data-Sheet-of-INR-18650-P26A-80087.pdf)

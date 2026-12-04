@@ -51,6 +51,13 @@
     Speed-ups ramp over MOTOR_RAMP_*_MS so the RS-775 start current stays under the 20 A buck's limit.
     Stops and slow-downs apply at once.
     Schedules: stored in flash, run in local time once the web app has synced the clock.
+    Sleep    : after SLEEP_IDLE_MS (5 min) with no feed and no app connected, the ESP32 deep-sleeps.
+               Bluetooth is off while it sleeps. It wakes on Button A (that press only wakes it, it
+               does not feed) or SLEEP_WAKE_EARLY_S before the next enabled schedule. The clock and
+               schedules survive sleep; the sleep clock is less accurate, so a scheduled feed can be
+               off by a little, and the app corrects the clock each time it connects. Motor lines are
+               held at their off level during sleep. With USB plugged in, the serial port drops
+               while it sleeps.
 
   BLE contract (service 4fafc201-1fb5-459e-8fcc-c5c9c331914b), same as the web app:
     ...9141 Command   WRITE   {"action":..., "parameters":{...}, "timestamp":...}
@@ -71,6 +78,9 @@
 #include <BLEUtils.h>
 #include <BLESecurity.h>
 #include <Preferences.h>
+#include <driver/gpio.h>
+#include <driver/rtc_io.h>
+#include <esp_sleep.h>
 #include <sys/time.h>
 #include <time.h>
 #include "FeederTypes.h"
@@ -89,7 +99,9 @@ const uint8_t PIN_IMPELLER_PWM = 1;   // PA
 const uint8_t PIN_AUGER_FWD = 6;      // a
 const uint8_t PIN_AUGER_REV = 5;      // b
 const uint8_t PIN_AUGER_PWM = 7;      // Pa
-const uint8_t PIN_BUTTON_A = 8;       // start
+const uint8_t PIN_BUTTON_A = 8;       // start; also wakes the ESP32 from deep sleep
+const uint8_t MOTOR_PINS[] = {PIN_IMPELLER_FWD, PIN_IMPELLER_REV, PIN_IMPELLER_PWM,
+                              PIN_AUGER_FWD, PIN_AUGER_REV, PIN_AUGER_PWM};
 
 // ---------------------------------------------------------------- settings
 const uint16_t PWM_MAX = 1023;                 // web app speed range
@@ -123,6 +135,10 @@ const uint32_t JAM_MAX_MS = 10000;
 const uint32_t DIRECTION_DEAD_TIME_MS = 500;   // brake time between forward and reverse (bench-tested)
 const uint32_t DEBOUNCE_MS = 40;
 const uint32_t TELEMETRY_DEFAULT_MS = 2000;
+// Deep sleep after this long with no feed running and no app connected. The app says 5 minutes.
+const uint32_t SLEEP_IDLE_MS = 5UL * 60UL * 1000UL;
+// Wake this long before a scheduled feed, so the feeder is up and advertising when the minute starts.
+const uint32_t SLEEP_WAKE_EARLY_S = 60;
 // Used only until the web app sends the browser's UTC offset (minutes east of UTC).
 const int16_t TZ_OFFSET_MINUTES_DEFAULT = 0;
 
@@ -447,7 +463,8 @@ void updateButtons() {
 // ---------------------------------------------------------------- schedules
 Schedule schedules[MAX_SCHEDULES];
 size_t scheduleCount = 0;
-int32_t lastAttemptedScheduleMinute = -1;
+// Kept in RTC memory so a wake from deep sleep cannot run the same minute's feed twice.
+RTC_DATA_ATTR int32_t lastAttemptedScheduleMinute = -1;
 
 bool readSpeed(JsonVariantConst v, uint16_t& out) {
   if (!v.is<float>()) return false;
@@ -569,6 +586,67 @@ void runSchedules() {
     if (!startFeed(s.job)) Serial.println("[schedules] skipped: feeder busy");
     break;
   }
+}
+
+// ---------------------------------------------------------------- deep sleep
+uint32_t lastActivityAt = 0;
+
+// Seconds until the next enabled schedule, or -1 when there is none or the clock is not synced.
+int32_t secondsToNextSchedule() {
+  time_t now = time(nullptr);
+  if (now < TIME_VALID_AFTER) return -1;
+  time_t local = now + (time_t)tzOffsetMinutes * 60;
+  time_t dayStart = local - local % 86400;
+  int weekday = (int)((dayStart / 86400 + 4) % 7);  // 1 Jan 1970 was a Thursday; 0 = Sunday
+  int32_t best = -1;
+  for (size_t i = 0; i < scheduleCount; ++i) {
+    const Schedule& s = schedules[i];
+    if (!s.enabled) continue;
+    for (int day = 0; day < 8; ++day) {
+      if (!(s.daysMask & (1 << ((weekday + day) % 7)))) continue;
+      time_t at = dayStart + (time_t)day * 86400 + s.hour * 3600 + s.minute * 60;
+      if (at <= local) continue;
+      if (best < 0 || at - local < best) best = (int32_t)(at - local);
+      break;
+    }
+  }
+  return best;
+}
+
+// Returns without sleeping when a scheduled feed is due soon or Button A is held.
+void enterDeepSleep() {
+  int32_t wait = secondsToNextSchedule();
+  if (wait >= 0 && wait <= (int32_t)SLEEP_WAKE_EARLY_S + 30) return;
+  if (digitalRead(PIN_BUTTON_A) == LOW) return;  // would wake again at once
+
+  if (wait > 0) Serial.printf("[sleep] sleeping, waking in %lds for the next schedule\n",
+                              (long)(wait - SLEEP_WAKE_EARLY_S));
+  else Serial.println("[sleep] sleeping until Button A is pressed");
+  Serial.flush();
+
+  // Hold every motor line at its off level while the ESP32 sleeps.
+  brakeAll();
+  ledcDetach(PIN_IMPELLER_PWM);
+  ledcDetach(PIN_AUGER_PWM);
+  for (uint8_t pin : {PIN_IMPELLER_PWM, PIN_AUGER_PWM}) {
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, OPTO_INVERTED ? HIGH : LOW);
+  }
+  for (uint8_t pin : MOTOR_PINS) gpio_hold_en((gpio_num_t)pin);
+
+  // Button A pulls GPIO8 LOW. The RTC pull-up stands in for INPUT_PULLUP while the chip sleeps.
+  rtc_gpio_pullup_en((gpio_num_t)PIN_BUTTON_A);
+  rtc_gpio_pulldown_dis((gpio_num_t)PIN_BUTTON_A);
+  esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_BUTTON_A, 0);
+  if (wait > 0) esp_sleep_enable_timer_wakeup((uint64_t)(wait - SLEEP_WAKE_EARLY_S) * 1000000ULL);
+  esp_deep_sleep_start();
+}
+
+void updateSleep() {
+  if (bleConnected || phase != PHASE_IDLE || scheduleRxReady) lastActivityAt = millis();
+  if (millis() - lastActivityAt < SLEEP_IDLE_MS) return;
+  enterDeepSleep();
+  lastActivityAt = millis();  // did not sleep: check again after another idle period
 }
 
 // ---------------------------------------------------------------- commands
@@ -780,6 +858,8 @@ void setup() {
     pinMode(pin, OUTPUT);
     digitalWrite(pin, OPTO_INVERTED ? HIGH : LOW);
   }
+  // After deep sleep the lines are still held at their off level: release them now they are set.
+  for (uint8_t pin : MOTOR_PINS) gpio_hold_dis((gpio_num_t)pin);
   Serial.begin(115200);
   if (!ledcAttach(PIN_IMPELLER_PWM, MOTOR_PWM_HZ, MOTOR_PWM_BITS) ||
       !ledcAttach(PIN_AUGER_PWM, MOTOR_PWM_HZ, MOTOR_PWM_BITS) ||
@@ -790,10 +870,20 @@ void setup() {
       delay(1000);
     }
   }
+  rtc_gpio_deinit((gpio_num_t)PIN_BUTTON_A);  // back to a normal GPIO after a Button A wake
   pinMode(PIN_BUTTON_A, INPUT_PULLUP);
 
   delay(200);
   Serial.println("\nFloyd Feeder (ESP32-S3 SuperMini)");
+  esp_sleep_wakeup_cause_t wake = esp_sleep_get_wakeup_cause();
+  if (wake == ESP_SLEEP_WAKEUP_EXT0) {
+    // The press that woke the feeder only wakes it: treat it as already seen so it does not feed.
+    buttonA.pressed = true;
+    buttonA.lastReading = true;
+    Serial.println("[sleep] woken by Button A");
+  } else if (wake == ESP_SLEEP_WAKEUP_TIMER) {
+    Serial.println("[sleep] woken for a scheduled feed");
+  }
   Serial.printf("Impeller cap %lu%%, auger cap %lu%%, opto %s\n", (unsigned long)IMPELLER_MAX_PERCENT,
                 (unsigned long)AUGER_MAX_PERCENT, OPTO_INVERTED ? "inverted" : "direct");
 
@@ -812,6 +902,7 @@ void loop() {
   updateSequence();
   updateRamps();
   handleScheduleUpload();
+  updateSleep();
 
   static uint32_t lastScheduleCheck = 0;
   if (millis() - lastScheduleCheck >= 1000) {

@@ -12,6 +12,8 @@ export const FLOYD_DEVICE_NAME_PREFIX = "FloydFeeder-";
 export const CHUNK_PAYLOAD_MAX = 480;
 export const MAX_SCHEDULES = 10;
 export const MAX_SCHEDULE_BUFFER_BYTES = 4096;
+// The feeder deep-sleeps after this long with no app connected (SLEEP_IDLE_MS in the firmware).
+export const FEEDER_SLEEP_MINUTES = 5;
 
 export const FLOYD_BLE_NOTIFICATION_CHARACTERISTICS = [
   FLOYD_BLE_RESPONSE,
