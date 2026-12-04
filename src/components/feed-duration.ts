@@ -3,7 +3,7 @@ export const DURATION_MAX_S = 30;
 
 // Feed sequence the firmware runs: impeller spins up alone, then impeller + auger for the feed
 // duration, then the impeller alone clears the last seeds. The firmware never pre-spins under 2.5 s.
-export const FEED_AUGER_SPEED = 512; // 50 %; the auger has no speed control in the UI
+export const FEED_AUGER_SPEED = 1023; // full; the auger has no speed control in the UI and stalls at half
 export const FEED_PRE_SPIN_MS = 2500;
 export const FEED_POST_SPIN_MS = 500;
 

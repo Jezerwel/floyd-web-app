@@ -42,7 +42,7 @@ The PC817 is slow, so the sketch uses 1 kHz PWM. The impeller is capped at 75% d
 Each feed runs in four steps:
 
 1. The impeller spins up alone for 2.5 s so its start current settles. The firmware never uses less, whatever the app or a schedule sends.
-2. The auger runs forward at 50% with the impeller for the feed duration set in the app (Button A: 5 s).
+2. The auger runs forward at full speed (98% duty) with the impeller for the feed duration set in the app (Button A: 5 s).
 3. The auger stops and the impeller runs 0.5 s more to throw the seeds left in it.
 4. Both motors brake.
 

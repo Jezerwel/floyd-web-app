@@ -94,7 +94,7 @@ describe("ScheduleView", () => {
       label: "Morning feed",
       time: "08:30",
       daysOfWeek: "1",
-      augerSpeed: 512,
+      augerSpeed: 1023,
       impellerSpeed: 1023,
       preSpinMs: 2500,
       feedMs: 7000,

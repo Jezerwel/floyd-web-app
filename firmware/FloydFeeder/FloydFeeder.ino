@@ -43,7 +43,8 @@
     Button A : start a feed with the defaults below (ignored while the motors run).
                To stop, use the app.
     Feed     : 1. pre-spin  impeller only, at least FEED_MIN_PRE_MS (2.5 s) so its start current settles
-               2. feeding   impeller + auger forward for the app's feed duration (button: 5 s)
+               2. feeding   impeller + auger forward (auger always at full) for the app's feed duration
+                            (button: 5 s)
                3. post-spin auger off, impeller on for 0.5 s to throw the seeds left in it
                4. idle      both motors braked
     Speeds   : impeller capped at IMPELLER_MAX_PERCENT (75 %) driver duty, auger at AUGER_MAX_PERCENT.
@@ -108,7 +109,8 @@ const bool OPTO_INVERTED = false;
 const uint32_t MOTOR_RAMP_IMPELLER_MS = 800;
 const uint32_t MOTOR_RAMP_AUGER_MS = 300;
 const uint32_t MOTOR_RAMP_TICK_MS = 10;
-const uint16_t FEED_DEFAULT_AUGER = 512;       // 50 % of the app range, about 49 % duty
+// The auger stalls under load at half speed, so feeds always run it at full (98 % duty, about 11.8 V).
+const uint16_t FEED_DEFAULT_AUGER = PWM_MAX;
 const uint16_t FEED_DEFAULT_IMPELLER = 1023;   // full app range = the 75 % impeller cap
 // Impeller alone before the auger starts, so its start current settles. Feeds never use less.
 const uint32_t FEED_MIN_PRE_MS = 2500;
@@ -367,7 +369,7 @@ bool isFeedPhase(Phase p) {
 bool startFeed(const FeedJob& next) {
   if (phase != PHASE_IDLE) return false;
   job = next;
-  job.augerSpeed = min<uint16_t>(job.augerSpeed, PWM_MAX);
+  job.augerSpeed = FEED_DEFAULT_AUGER;  // also overrides older app builds and saved schedules
   job.impellerSpeed = min<uint16_t>(job.impellerSpeed, PWM_MAX);
   job.preMs = constrain(job.preMs, FEED_MIN_PRE_MS, SPIN_MAX_MS);
   job.feedMs = min(job.feedMs, FEED_MAX_MS);
