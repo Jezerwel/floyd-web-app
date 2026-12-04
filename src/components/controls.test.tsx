@@ -27,7 +27,7 @@ vi.mock("@fiojs/react-circular-slider", () => ({
 class ViewTransport implements FeederTransport {
   readonly kind = "bluetooth" as const;
   readonly support: TransportSupport = { available: true };
-  readonly deviceName = "FloydFeeder-VIEW";
+  readonly deviceName = "HAGIS-VIEW";
   readonly chipId = "VIEW";
   readonly commands: CommandEnvelope[] = [];
   readonly scheduleWrites: Schedule[][] = [];

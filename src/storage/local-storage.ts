@@ -7,9 +7,26 @@ export interface StorageLike {
 }
 
 export const STORAGE_KEYS = {
+  chipId: "hagisChipId",
+  feedLogs: "hagis-feedlogs",
+} as const;
+
+// Keys from before the rename to HAGIS. A value found there moves to the new key on first read.
+const LEGACY_STORAGE_KEYS: Record<keyof typeof STORAGE_KEYS, string> = {
   chipId: "floydChipId",
   feedLogs: "floyd-feedlogs",
-} as const;
+};
+
+function readItem(storage: StorageLike, name: keyof typeof STORAGE_KEYS): string | null {
+  const value = storage.getItem(STORAGE_KEYS[name]);
+  if (value !== null) return value;
+  const legacy = storage.getItem(LEGACY_STORAGE_KEYS[name]);
+  if (legacy !== null) {
+    storage.setItem(STORAGE_KEYS[name], legacy);
+    storage.removeItem(LEGACY_STORAGE_KEYS[name]);
+  }
+  return legacy;
+}
 
 const emptyStorage: StorageLike = {
   getItem: () => null,
@@ -38,7 +55,7 @@ function isFeedLogEntry(value: unknown): value is FeedLogEntry {
 
 export function loadFeedLogs(storage: StorageLike): FeedLogEntry[] {
   try {
-    const raw = storage.getItem(STORAGE_KEYS.feedLogs);
+    const raw = readItem(storage, "feedLogs");
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
@@ -58,7 +75,7 @@ export function saveFeedLogs(storage: StorageLike, logs: FeedLogEntry[]): void {
 
 export function loadChipId(storage: StorageLike): string | null {
   try {
-    const value = storage.getItem(STORAGE_KEYS.chipId)?.trim();
+    const value = readItem(storage, "chipId")?.trim();
     return value || null;
   } catch {
     return null;
@@ -76,6 +93,7 @@ export function saveChipId(storage: StorageLike, chipId: string): void {
 export function removeChipId(storage: StorageLike): void {
   try {
     storage.removeItem(STORAGE_KEYS.chipId);
+    storage.removeItem(LEGACY_STORAGE_KEYS.chipId);
   } catch {
     // Storage can be blocked by privacy mode; the active connection is still cleared.
   }

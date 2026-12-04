@@ -1,7 +1,7 @@
 {
-  "name": "Floyd Feeder",
-  "short_name": "Floyd",
-  "description": "Control and monitor a Floyd feeder from a browser.",
+  "name": "FeedFrendz HAGIS",
+  "short_name": "HAGIS",
+  "description": "Control and monitor a HAGIS feeder from a browser.",
   "start_url": "/#dashboard",
   "scope": "/",
   "display": "standalone",

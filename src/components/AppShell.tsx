@@ -27,9 +27,9 @@ export function AppShell({ children }: PropsWithChildren) {
         Skip to content
       </a>
       <aside className="sidebar" aria-label="Primary navigation">
-        <a className="brand" href="#dashboard" aria-label="Floyd dashboard">
+        <a className="brand" href="#dashboard" aria-label="HAGIS dashboard">
           <img className="brand-mark" src="/icon-192.svg" alt="" width="32" height="32" />
-          <span>Floyd</span>
+          <span>HAGIS</span>
         </a>
         <nav className="nav-list">
           {NAV_ITEMS.map((item) => (

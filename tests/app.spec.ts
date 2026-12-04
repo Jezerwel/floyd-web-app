@@ -37,7 +37,7 @@ test("serves install metadata and an offline shell", async ({ page, request }) =
   const manifestResponse = await request.get("/manifest.webmanifest");
   expect(manifestResponse.ok()).toBe(true);
   const manifest = await manifestResponse.json();
-  expect(manifest.name).toBe("Floyd Feeder");
+  expect(manifest.name).toBe("FeedFrendz HAGIS");
   expect(manifest.display).toBe("standalone");
   expect(manifest.start_url).toBe("/#dashboard");
   expect(manifest.icons).toEqual([

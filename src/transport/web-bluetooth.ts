@@ -1,14 +1,14 @@
 import {
-  FLOYD_BLE_COMMAND,
-  FLOYD_BLE_FEEDLOG,
-  FLOYD_BLE_NOTIFICATION_CHARACTERISTICS,
-  FLOYD_BLE_RESPONSE,
-  FLOYD_BLE_SCHEDULES,
-  FLOYD_BLE_SERVICE,
-  FLOYD_BLE_STATUS,
-  FLOYD_BLE_TELEMETRY,
-  FLOYD_BLE_TIME,
-  FLOYD_DEVICE_NAME_PREFIX,
+  HAGIS_BLE_COMMAND,
+  HAGIS_BLE_FEEDLOG,
+  HAGIS_BLE_NOTIFICATION_CHARACTERISTICS,
+  HAGIS_BLE_RESPONSE,
+  HAGIS_BLE_SCHEDULES,
+  HAGIS_BLE_SERVICE,
+  HAGIS_BLE_STATUS,
+  HAGIS_BLE_TELEMETRY,
+  HAGIS_BLE_TIME,
+  HAGIS_DEVICE_NAME_PREFIX,
   chipIdFromDeviceName,
   decodeScheduleChunk,
   decodeUtf8Json,
@@ -36,13 +36,13 @@ import type {
 } from "./transport";
 
 const CHARACTERISTIC_UUIDS = [
-  FLOYD_BLE_COMMAND,
-  FLOYD_BLE_RESPONSE,
-  FLOYD_BLE_TELEMETRY,
-  FLOYD_BLE_STATUS,
-  FLOYD_BLE_SCHEDULES,
-  FLOYD_BLE_TIME,
-  FLOYD_BLE_FEEDLOG,
+  HAGIS_BLE_COMMAND,
+  HAGIS_BLE_RESPONSE,
+  HAGIS_BLE_TELEMETRY,
+  HAGIS_BLE_STATUS,
+  HAGIS_BLE_SCHEDULES,
+  HAGIS_BLE_TIME,
+  HAGIS_BLE_FEEDLOG,
 ] as const;
 
 type CharacteristicUuid = (typeof CHARACTERISTIC_UUIDS)[number];
@@ -140,7 +140,7 @@ export class WebBluetoothTransport implements FeederTransport {
       }
       this.device = device;
       const server = gatt.connect ? await gatt.connect() : gatt;
-      const service = await server.getPrimaryService(FLOYD_BLE_SERVICE);
+      const service = await server.getPrimaryService(HAGIS_BLE_SERVICE);
       const characteristics: Partial<Record<CharacteristicUuid, BluetoothCharacteristicLike>> = {};
       for (const uuid of CHARACTERISTIC_UUIDS) {
         characteristics[uuid] = await service.getCharacteristic(uuid);
@@ -177,7 +177,7 @@ export class WebBluetoothTransport implements FeederTransport {
   }
 
   async sendCommand(payload: CommandEnvelope): Promise<void> {
-    const characteristic = this.requireCharacteristic(FLOYD_BLE_COMMAND);
+    const characteristic = this.requireCharacteristic(HAGIS_BLE_COMMAND);
     try {
       const bytes = new TextEncoder().encode(JSON.stringify(payload));
       await characteristic.writeValueWithResponse(toArrayBuffer(bytes));
@@ -187,7 +187,7 @@ export class WebBluetoothTransport implements FeederTransport {
   }
 
   async syncTime(seconds: number, utcOffsetMinutes?: number): Promise<void> {
-    const characteristic = this.requireCharacteristic(FLOYD_BLE_TIME);
+    const characteristic = this.requireCharacteristic(HAGIS_BLE_TIME);
     try {
       await characteristic.writeValueWithResponse(
         toArrayBuffer(encodeTimeSync(seconds, utcOffsetMinutes)),
@@ -198,7 +198,7 @@ export class WebBluetoothTransport implements FeederTransport {
   }
 
   async readSchedules(): Promise<Schedule[]> {
-    const characteristic = this.requireCharacteristic(FLOYD_BLE_SCHEDULES);
+    const characteristic = this.requireCharacteristic(HAGIS_BLE_SCHEDULES);
     try {
       const parsed = decodeUtf8Json(await readScheduleBytes(characteristic));
       if (!Array.isArray(parsed) || !parsed.every(isScheduleShape)) {
@@ -219,7 +219,7 @@ export class WebBluetoothTransport implements FeederTransport {
   }
 
   async writeSchedules(schedules: Schedule[]): Promise<void> {
-    const characteristic = this.requireCharacteristic(FLOYD_BLE_SCHEDULES);
+    const characteristic = this.requireCharacteristic(HAGIS_BLE_SCHEDULES);
     const chunks = encodeScheduleChunks(schedules);
     if (this.finishScheduleWrite) {
       throw new TransportError("command_failed", "A schedule save is already in progress.");
@@ -277,8 +277,8 @@ export class WebBluetoothTransport implements FeederTransport {
   private async selectDevice(options: ConnectOptions): Promise<BluetoothDeviceLike> {
     if (options.requestDevice !== false) {
       const requestOptions: BluetoothRequestDeviceOptions = {
-        filters: [{ namePrefix: FLOYD_DEVICE_NAME_PREFIX, services: [FLOYD_BLE_SERVICE] }],
-        optionalServices: [FLOYD_BLE_SERVICE],
+        filters: [{ namePrefix: HAGIS_DEVICE_NAME_PREFIX, services: [HAGIS_BLE_SERVICE] }],
+        optionalServices: [HAGIS_BLE_SERVICE],
       };
       try {
         return await this.bluetooth!.requestDevice(requestOptions);
@@ -300,7 +300,7 @@ export class WebBluetoothTransport implements FeederTransport {
     if (!match) {
       throw new TransportError(
         "no_devices",
-        "No previously permitted Floyd feeder is available for reconnect.",
+        "No previously permitted HAGIS feeder is available for reconnect.",
       );
     }
     return match;
@@ -319,7 +319,7 @@ export class WebBluetoothTransport implements FeederTransport {
   };
 
   private async attachNotifications(): Promise<void> {
-    for (const uuid of FLOYD_BLE_NOTIFICATION_CHARACTERISTICS) {
+    for (const uuid of HAGIS_BLE_NOTIFICATION_CHARACTERISTICS) {
       const characteristic = this.requireCharacteristic(uuid);
       const listener = eventListener(this.handleCharacteristicValue);
       characteristic.addEventListener("characteristicvaluechanged", listener);
@@ -334,7 +334,7 @@ export class WebBluetoothTransport implements FeederTransport {
     if (!value) return;
     const message = parseDeviceMessage(value);
     if (!message) return;
-    if (characteristic === this.characteristics[FLOYD_BLE_RESPONSE] &&
+    if (characteristic === this.characteristics[HAGIS_BLE_RESPONSE] &&
       !Array.isArray(message.data) && message.data.action === "set_schedules") {
       if (message.type === "control_response" && message.data.success === true) {
         this.finishScheduleWrite?.(null);

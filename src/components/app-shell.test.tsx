@@ -8,7 +8,7 @@ import { AppShell } from "./AppShell";
 
 class ShellTransport implements FeederTransport {
   readonly kind = "bluetooth" as const;
-  readonly deviceName = "FloydFeeder-TEST";
+  readonly deviceName = "HAGIS-TEST";
   readonly chipId = "TEST";
   readonly commands: CommandEnvelope[] = [];
   readonly support: TransportSupport;

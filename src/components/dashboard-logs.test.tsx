@@ -10,7 +10,7 @@ import { LogsView } from "./LogsView";
 class DashboardTransport implements FeederTransport {
   readonly kind = "bluetooth" as const;
   readonly support: TransportSupport = { available: true };
-  readonly deviceName = "FloydFeeder-DASH";
+  readonly deviceName = "HAGIS-DASH";
   readonly chipId = "DASH";
   private readonly messages = new Set<(message: DeviceMessage) => void>();
   private readonly disconnects = new Set<(reason: string | null) => void>();
@@ -46,7 +46,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-// Exact telemetry JSON the feeder sketch sends (firmware/FloydFeeder/FloydFeeder.ino).
+// Exact telemetry JSON the feeder sketch sends (firmware/HAGIS/HAGISFeeder.ino).
 const SKETCH_TELEMETRY = JSON.parse(
   '{"type":"sensor_data","data":{"motorState":"jam_clear","augerSpeed":768,"impellerSpeed":0,' +
     '"augerDirection":"reverse","impellerDirection":"brake","buttonAPressed":true}}',

@@ -8,7 +8,7 @@ import type { FeederTransport, TransportSupport } from "./transport";
 export class DemoTransport implements FeederTransport {
   readonly kind = "bluetooth" as const;
   readonly support: TransportSupport = { available: true };
-  readonly deviceName = "FloydFeeder-DEMO01";
+  readonly deviceName = "HAGIS-DEMO01";
   readonly chipId = "DEMO01";
   private readonly messages = new Set<(message: DeviceMessage) => void>();
   private readonly disconnects = new Set<(reason: string | null) => void>();

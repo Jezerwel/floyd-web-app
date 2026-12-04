@@ -19,7 +19,7 @@ vi.mock("@ncdai/react-wheel-picker", () => ({
 class ScheduleTransport implements FeederTransport {
   readonly kind = "bluetooth" as const;
   readonly support: TransportSupport = { available: true };
-  readonly deviceName = "FloydFeeder-SCHEDULE";
+  readonly deviceName = "HAGIS-SCHEDULE";
   readonly chipId = "SCHEDULE";
   readonly scheduleWrites: Schedule[][] = [];
   private readonly messages = new Set<(message: DeviceMessage) => void>();

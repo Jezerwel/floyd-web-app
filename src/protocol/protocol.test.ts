@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   CHUNK_PAYLOAD_MAX,
-  FLOYD_BLE_COMMAND,
-  FLOYD_BLE_CONFIG,
-  FLOYD_BLE_FEEDLOG,
-  FLOYD_BLE_RESPONSE,
-  FLOYD_BLE_SCHEDULES,
-  FLOYD_BLE_SERVICE,
-  FLOYD_BLE_STATUS,
-  FLOYD_BLE_TELEMETRY,
-  FLOYD_BLE_TIME,
+  HAGIS_BLE_COMMAND,
+  HAGIS_BLE_CONFIG,
+  HAGIS_BLE_FEEDLOG,
+  HAGIS_BLE_RESPONSE,
+  HAGIS_BLE_SCHEDULES,
+  HAGIS_BLE_SERVICE,
+  HAGIS_BLE_STATUS,
+  HAGIS_BLE_TELEMETRY,
+  HAGIS_BLE_TIME,
   MAX_SCHEDULES,
   MAX_SCHEDULE_BUFFER_BYTES,
   chipIdFromDeviceName,
@@ -37,24 +37,24 @@ const baseSchedule = (overrides: Partial<Schedule> = {}): Schedule => ({
   ...overrides,
 });
 
-describe("Floyd BLE protocol", () => {
+describe("HAGIS BLE protocol", () => {
   it("keeps the service and characteristic UUID contract", () => {
-    expect(FLOYD_BLE_SERVICE).toBe("4fafc201-1fb5-459e-8fcc-c5c9c331914b");
-    expect(FLOYD_BLE_COMMAND.endsWith("9141")).toBe(true);
-    expect(FLOYD_BLE_RESPONSE.endsWith("9142")).toBe(true);
-    expect(FLOYD_BLE_TELEMETRY.endsWith("9143")).toBe(true);
-    expect(FLOYD_BLE_STATUS.endsWith("9144")).toBe(true);
-    expect(FLOYD_BLE_SCHEDULES.endsWith("9145")).toBe(true);
-    expect(FLOYD_BLE_CONFIG.endsWith("9146")).toBe(true);
-    expect(FLOYD_BLE_TIME.endsWith("9147")).toBe(true);
-    expect(FLOYD_BLE_FEEDLOG.endsWith("9148")).toBe(true);
+    expect(HAGIS_BLE_SERVICE).toBe("4fafc201-1fb5-459e-8fcc-c5c9c331914b");
+    expect(HAGIS_BLE_COMMAND.endsWith("9141")).toBe(true);
+    expect(HAGIS_BLE_RESPONSE.endsWith("9142")).toBe(true);
+    expect(HAGIS_BLE_TELEMETRY.endsWith("9143")).toBe(true);
+    expect(HAGIS_BLE_STATUS.endsWith("9144")).toBe(true);
+    expect(HAGIS_BLE_SCHEDULES.endsWith("9145")).toBe(true);
+    expect(HAGIS_BLE_CONFIG.endsWith("9146")).toBe(true);
+    expect(HAGIS_BLE_TIME.endsWith("9147")).toBe(true);
+    expect(HAGIS_BLE_FEEDLOG.endsWith("9148")).toBe(true);
   });
 
-  it("extracts a chip id only from a Floyd feeder name", () => {
-    expect(chipIdFromDeviceName("FloydFeeder-A1B2")).toBe("A1B2");
-    expect(chipIdFromDeviceName("  FloydFeeder-A1B2")).toBeNull();
+  it("extracts a chip id only from a HAGIS feeder name", () => {
+    expect(chipIdFromDeviceName("HAGIS-A1B2")).toBe("A1B2");
+    expect(chipIdFromDeviceName("  HAGIS-A1B2")).toBeNull();
     expect(chipIdFromDeviceName("Other-A1B2")).toBeNull();
-    expect(chipIdFromDeviceName("FloydFeeder-")).toBeNull();
+    expect(chipIdFromDeviceName("HAGIS-")).toBeNull();
     expect(chipIdFromDeviceName(undefined)).toBeNull();
   });
 

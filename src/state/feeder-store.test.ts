@@ -31,7 +31,7 @@ class MemoryStorage implements StorageLike {
 class FakeTransport implements FeederTransport {
   readonly kind = "bluetooth" as const;
   readonly support: TransportSupport = { available: true };
-  readonly deviceName = "FloydFeeder-CAFE";
+  readonly deviceName = "HAGIS-CAFE";
   readonly chipId = "CAFE";
   readonly commands: CommandEnvelope[] = [];
   readonly scheduleWrites: Schedule[][] = [];
@@ -123,7 +123,7 @@ describe("FeederStore", () => {
   it("restores valid feed logs and ignores malformed storage", () => {
     const storage = new MemoryStorage();
     storage.setItem(
-      "floyd-feedlogs",
+      "hagis-feedlogs",
       JSON.stringify([
         {
           id: "saved",
@@ -138,7 +138,7 @@ describe("FeederStore", () => {
     const transport = new FakeTransport();
     expect(new FeederStore({ transport, storage }).getSnapshot().feedLogs).toHaveLength(1);
 
-    storage.setItem("floyd-feedlogs", "not json");
+    storage.setItem("hagis-feedlogs", "not json");
     expect(new FeederStore({ transport, storage }).getSnapshot().feedLogs).toEqual([]);
   });
 
@@ -153,7 +153,7 @@ describe("FeederStore", () => {
       isConnected: true,
       chipId: "CAFE",
     });
-    expect(storage.getItem("floydChipId")).toBe("CAFE");
+    expect(storage.getItem("hagisChipId")).toBe("CAFE");
 
     transport.emitMessage(sensorMessage(42));
     transport.emitMessage({
@@ -190,7 +190,7 @@ describe("FeederStore", () => {
     const expectedOffset = -new Date(1_700_000_000_000).getTimezoneOffset();
     expect(transport.timeSyncs[0]).toEqual([1_700_000_000, expectedOffset]);
     expect(store.getSnapshot().feedLogs[0]).toMatchObject({ success: true, feedMs: 3000 });
-    expect(storage.getItem("floyd-feedlogs")).toContain('"success":true');
+    expect(storage.getItem("hagis-feedlogs")).toContain('"success":true');
   });
 
   it("wraps commands in the existing envelope and surfaces failures", async () => {

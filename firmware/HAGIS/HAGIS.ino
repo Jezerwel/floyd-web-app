@@ -1,7 +1,7 @@
 /*
-  Floyd Feeder firmware - ESP32-S3 SuperMini
+  FeedFrendz HAGIS Mk. I firmware - ESP32-S3 SuperMini
   ------------------------------------------
-  Talks to the Floyd web app over Bluetooth LE (Web Bluetooth).
+  Talks to the HAGIS web app over Bluetooth LE (Web Bluetooth).
 
   Board:     "ESP32S3 Dev Module" (Boards Manager: "esp32" by Espressif Systems, FQBN esp32:esp32:esp32s3)
              Tools: USB CDC On Boot = Enabled (Serial goes over the USB-C port), Flash Size = 4MB.
@@ -86,7 +86,7 @@
 #include "FeederTypes.h"
 
 #if !CONFIG_IDF_TARGET_ESP32S3
-#error "Select the ESP32S3 Dev Module board (ESP32-S3 SuperMini) for Floyd Feeder."
+#error "Select the ESP32S3 Dev Module board (ESP32-S3 SuperMini) for HAGIS."
 #elif !defined(CONFIG_NIMBLE_ENABLED)
 #error "Use Espressif Arduino ESP32 3.3.13 with NimBLE enabled."
 #endif
@@ -356,7 +356,7 @@ void sendStatus() {
   doc["type"] = "status";
   JsonObject data = doc["data"].to<JsonObject>();
   data["connected"] = true;
-  data["firmware"] = "floyd-xiao-esp32s3-1.0";
+  data["firmware"] = "hagis-mk1-esp32s3-1.0";
   data["timeSynced"] = time(nullptr) > TIME_VALID_AFTER;
   sendJson(statusChar, doc);
 }
@@ -685,7 +685,7 @@ void handleCommand(const char* json) {
   } else if (strcmp(action, "get_schedules") == 0) {
     sendControlResponse(action, true);  // the app reads the schedules characteristic
   } else {
-    sendError("This command is not supported by the Floyd feeder firmware.");
+    sendError("This command is not supported by the HAGIS feeder firmware.");
   }
 }
 
@@ -797,7 +797,7 @@ class OwnerPairingCallbacks : public BLESecurityCallbacks {
 void setupBle() {
   char chipId[7];
   snprintf(chipId, sizeof(chipId), "%06llX", (unsigned long long)(ESP.getEfuseMac() & 0xFFFFFF));
-  String name = String("FloydFeeder-") + chipId;
+  String name = String("HAGIS-") + chipId;
 
   BLEDevice::init(name.c_str());
   BLEDevice::setSecurityCallbacks(new OwnerPairingCallbacks());
@@ -845,6 +845,32 @@ void setupBle() {
 }
 
 // ---------------------------------------------------------------- setup / loop
+// Firmware from before the rename to HAGIS kept schedules and the UTC offset under "floyd".
+// Copy them to "hagis" once, so a reflash keeps the feeder's schedules.
+void migrateLegacyPrefs() {
+  Preferences legacy;
+  if (!legacy.begin("floyd", true)) return;  // read-only open fails when nothing was stored there
+  bool hasSched = legacy.isKey("sched");
+  bool hasTz = legacy.isKey("tz");
+  if (hasSched || hasTz) {
+    Preferences current;
+    current.begin("hagis", false);
+    if (hasSched && !current.isKey("sched")) {
+      static uint8_t buffer[SCHEDULE_BUFFER_MAX];
+      size_t length = legacy.getBytes("sched", buffer, sizeof(buffer));
+      if (length > 0) current.putBytes("sched", buffer, length);
+    }
+    if (hasTz && !current.isKey("tz")) current.putShort("tz", legacy.getShort("tz"));
+    current.end();
+  }
+  legacy.end();
+  if (!hasSched && !hasTz) return;
+  legacy.begin("floyd", false);
+  legacy.clear();
+  legacy.end();
+  Serial.println("[prefs] moved saved schedules from the old Floyd storage");
+}
+
 void setup() {
   // Motors off before anything else: driver enables LOW (brake) and driver PWM 0,
   // which is ESP32 pin HIGH on every line when the PC817s invert.
@@ -874,7 +900,7 @@ void setup() {
   pinMode(PIN_BUTTON_A, INPUT_PULLUP);
 
   delay(200);
-  Serial.println("\nFloyd Feeder (ESP32-S3 SuperMini)");
+  Serial.println("\nFeedFrendz HAGIS Mk. I (ESP32-S3 SuperMini)");
   esp_sleep_wakeup_cause_t wake = esp_sleep_get_wakeup_cause();
   if (wake == ESP_SLEEP_WAKEUP_EXT0) {
     // The press that woke the feeder only wakes it: treat it as already seen so it does not feed.
@@ -888,7 +914,8 @@ void setup() {
                 (unsigned long)AUGER_MAX_PERCENT, OPTO_INVERTED ? "inverted" : "direct");
 
   commandQueue = xQueueCreate(4, sizeof(CommandBuffer));
-  prefs.begin("floyd", false);
+  migrateLegacyPrefs();
+  prefs.begin("hagis", false);
   tzOffsetMinutes = prefs.getShort("tz", TZ_OFFSET_MINUTES_DEFAULT);
   loadSchedulesFromFlash();
   setupBle();

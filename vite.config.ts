@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [
     react(),
     {
-      name: "floyd-offline-shell",
+      name: "hagis-offline-shell",
       apply: "build",
       generateBundle: {
         order: "post",

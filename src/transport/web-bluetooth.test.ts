@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
-  FLOYD_BLE_COMMAND,
-  FLOYD_BLE_RESPONSE,
-  FLOYD_BLE_SCHEDULES,
-  FLOYD_BLE_SERVICE,
-  FLOYD_BLE_TIME,
-  FLOYD_BLE_TELEMETRY,
-  FLOYD_BLE_STATUS,
-  FLOYD_BLE_FEEDLOG,
+  HAGIS_BLE_COMMAND,
+  HAGIS_BLE_RESPONSE,
+  HAGIS_BLE_SCHEDULES,
+  HAGIS_BLE_SERVICE,
+  HAGIS_BLE_TIME,
+  HAGIS_BLE_TELEMETRY,
+  HAGIS_BLE_STATUS,
+  HAGIS_BLE_FEEDLOG,
   encodeJson,
   encodeScheduleChunks,
 } from "@/protocol";
@@ -80,7 +80,7 @@ class FakeService implements BluetoothServiceLike {
     for (const uuid of uuids) {
       this.characteristics.set(
         uuid,
-        new FakeCharacteristic(uuid, uuid === FLOYD_BLE_SCHEDULES ? scheduleValue : undefined),
+        new FakeCharacteristic(uuid, uuid === HAGIS_BLE_SCHEDULES ? scheduleValue : undefined),
       );
     }
   }
@@ -103,13 +103,13 @@ class FakeServer implements BluetoothRemoteGATTServerLike {
   constructor(private readonly service: FakeService) {}
 
   async getPrimaryService(uuid: string): Promise<FakeService> {
-    expect(uuid).toBe(FLOYD_BLE_SERVICE);
+    expect(uuid).toBe(HAGIS_BLE_SERVICE);
     return this.service;
   }
 }
 
 class FakeDevice implements BluetoothDeviceLike {
-  readonly name = "FloydFeeder-A1B2";
+  readonly name = "HAGIS-A1B2";
   readonly id = "device-1";
   readonly gatt: BluetoothRemoteGATTServerLike & { disconnect(): void };
   private readonly listeners = new Set<(event: Event) => void>();
@@ -153,13 +153,13 @@ class FakeBluetooth implements BluetoothApiLike {
 }
 
 const allCharacteristicUuids = [
-  FLOYD_BLE_COMMAND,
-  FLOYD_BLE_RESPONSE,
-  FLOYD_BLE_TELEMETRY,
-  FLOYD_BLE_STATUS,
-  FLOYD_BLE_SCHEDULES,
-  FLOYD_BLE_TIME,
-  FLOYD_BLE_FEEDLOG,
+  HAGIS_BLE_COMMAND,
+  HAGIS_BLE_RESPONSE,
+  HAGIS_BLE_TELEMETRY,
+  HAGIS_BLE_STATUS,
+  HAGIS_BLE_SCHEDULES,
+  HAGIS_BLE_TIME,
+  HAGIS_BLE_FEEDLOG,
 ] as const;
 
 const makeFixture = (scheduleValue?: Uint8Array) => {
@@ -198,16 +198,16 @@ describe("WebBluetoothTransport", () => {
     expect(fixture.bluetooth.requestOptions).toBeUndefined();
   });
 
-  it("requests a Floyd device and wires every notify characteristic", async () => {
+  it("requests a HAGIS device and wires every notify characteristic", async () => {
     const fixture = makeFixture();
     const messages: unknown[] = [];
     fixture.transport.onMessage((message) => messages.push(message));
     await fixture.transport.connect();
 
     expect(fixture.bluetooth.requestOptions?.filters).toEqual([
-      { namePrefix: "FloydFeeder-", services: [FLOYD_BLE_SERVICE] },
+      { namePrefix: "HAGIS-", services: [HAGIS_BLE_SERVICE] },
     ]);
-    fixture.service.characteristic(FLOYD_BLE_RESPONSE).emitJson({
+    fixture.service.characteristic(HAGIS_BLE_RESPONSE).emitJson({
       type: "control_response",
       data: { action: "ping" },
       timestamp: 7,
@@ -215,7 +215,7 @@ describe("WebBluetoothTransport", () => {
     expect(messages).toEqual([
       { type: "control_response", data: { action: "ping" }, timestamp: 7 },
     ]);
-    expect(fixture.transport.deviceName).toBe("FloydFeeder-A1B2");
+    expect(fixture.transport.deviceName).toBe("HAGIS-A1B2");
     expect(fixture.transport.chipId).toBe("A1B2");
   });
 
@@ -226,17 +226,17 @@ describe("WebBluetoothTransport", () => {
     await fixture.transport.syncTime(0x12345678);
     await fixture.transport.syncTime(0x12345678, -300);
 
-    expect(JSON.parse(new TextDecoder().decode(fixture.service.characteristic(FLOYD_BLE_COMMAND).writes[0]))).toEqual({
+    expect(JSON.parse(new TextDecoder().decode(fixture.service.characteristic(HAGIS_BLE_COMMAND).writes[0]))).toEqual({
       action: "ping",
       timestamp: 1234,
     });
-    expect([...fixture.service.characteristic(FLOYD_BLE_TIME).writes[0]]).toEqual([
+    expect([...fixture.service.characteristic(HAGIS_BLE_TIME).writes[0]]).toEqual([
       0x78,
       0x56,
       0x34,
       0x12,
     ]);
-    expect([...fixture.service.characteristic(FLOYD_BLE_TIME).writes[1]]).toEqual([
+    expect([...fixture.service.characteristic(HAGIS_BLE_TIME).writes[1]]).toEqual([
       0x78,
       0x56,
       0x34,
@@ -257,7 +257,7 @@ describe("WebBluetoothTransport", () => {
     const fixture = makeFixture(new TextEncoder().encode("[]"));
     await fixture.transport.connect();
     // The firmware cursor can start mid-list (for example after an aborted read).
-    fixture.service.characteristic(FLOYD_BLE_SCHEDULES).readQueue = [pages[1], ...pages];
+    fixture.service.characteristic(HAGIS_BLE_SCHEDULES).readQueue = [pages[1], ...pages];
     expect(await fixture.transport.readSchedules()).toEqual(schedules);
   });
 
@@ -266,14 +266,14 @@ describe("WebBluetoothTransport", () => {
     const fixture = makeFixture(initial);
     await fixture.transport.connect();
     expect(await fixture.transport.readSchedules()).toEqual([]);
-    fixture.service.characteristic(FLOYD_BLE_SCHEDULES).readQueue = [encodeJson([schedule])];
+    fixture.service.characteristic(HAGIS_BLE_SCHEDULES).readQueue = [encodeJson([schedule])];
     const saved = fixture.transport.writeSchedules([schedule]);
-    fixture.service.characteristic(FLOYD_BLE_RESPONSE).emitJson({
+    fixture.service.characteristic(HAGIS_BLE_RESPONSE).emitJson({
       type: "control_response",
       data: { action: "set_schedules", success: true },
     });
     await saved;
-    const writes = fixture.service.characteristic(FLOYD_BLE_SCHEDULES).writes;
+    const writes = fixture.service.characteristic(HAGIS_BLE_SCHEDULES).writes;
     expect(writes.length).toBeGreaterThan(0);
     expect(new DataView(writes[0].buffer).getUint16(0, true)).toBe(0);
     expect(new DataView(writes[0].buffer).getUint16(2, true)).toBe(writes.length);

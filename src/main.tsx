@@ -12,7 +12,7 @@ if (import.meta.env.PROD && !Capacitor.isNativePlatform() && "serviceWorker" in 
 const root = document.getElementById("root");
 
 if (!root) {
-  throw new Error("Floyd Feeder root element is missing");
+  throw new Error("HAGIS root element is missing");
 }
 createRoot(root).render(
   <StrictMode>

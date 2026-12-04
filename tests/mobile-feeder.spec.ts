@@ -95,7 +95,7 @@ test.describe("Android Chrome layout and Web Bluetooth", () => {
               };
             },
           };
-          return Object.assign(device, { name: "FloydFeeder-" + id, gatt });
+          return Object.assign(device, { name: "HAGIS-" + id, gatt });
         },
       } });
     }, { first: schedule("First feeder breakfast"), second: schedule("Second feeder breakfast") });
@@ -187,8 +187,8 @@ test.describe("iPhone layout and native Bluetooth bridge", () => {
         async nativePromise(plugin: string, method: string, options: { services?: string[]; characteristic?: string; value?: string }) {
           if (plugin !== "BluetoothLe") throw new Error("Unexpected native plugin");
           if (method === "requestDevice") {
-            if (options.services?.[0] !== service) throw new Error("Missing Floyd service filter");
-            return { deviceId, name: "FloydFeeder-AAAAAA" };
+            if (options.services?.[0] !== service) throw new Error("Missing HAGIS service filter");
+            return { deviceId, name: "HAGIS-AAAAAA" };
           }
           if (method === "getServices") {
             return { services: [{ uuid: service, characteristics: characteristics.map((uuid) => ({ uuid })) }] };

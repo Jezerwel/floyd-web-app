@@ -1,5 +1,5 @@
 import type { BleClient } from "@capacitor-community/bluetooth-le";
-import { FLOYD_BLE_SERVICE, FLOYD_DEVICE_NAME_PREFIX } from "@/protocol";
+import { HAGIS_BLE_SERVICE, HAGIS_DEVICE_NAME_PREFIX } from "@/protocol";
 import { TransportError } from "./errors";
 import type {
   BluetoothApiLike,
@@ -20,7 +20,7 @@ class NativeCharacteristic extends EventTarget implements BluetoothCharacteristi
   }
 
   async startNotifications(): Promise<this> {
-    await this.client.startNotifications(this.deviceId, FLOYD_BLE_SERVICE, this.uuid, (value) => {
+    await this.client.startNotifications(this.deviceId, HAGIS_BLE_SERVICE, this.uuid, (value) => {
       this.value = value;
       this.dispatchEvent(new Event("characteristicvaluechanged"));
     });
@@ -28,14 +28,14 @@ class NativeCharacteristic extends EventTarget implements BluetoothCharacteristi
   }
 
   readValue(): Promise<DataView> {
-    return this.client.read(this.deviceId, FLOYD_BLE_SERVICE, this.uuid);
+    return this.client.read(this.deviceId, HAGIS_BLE_SERVICE, this.uuid);
   }
 
   writeValueWithResponse(value: BufferSource): Promise<void> {
     const bytes = value instanceof ArrayBuffer
       ? new DataView(value)
       : new DataView(value.buffer, value.byteOffset, value.byteLength);
-    return this.client.write(this.deviceId, FLOYD_BLE_SERVICE, this.uuid, bytes, { timeout: 60_000 });
+    return this.client.write(this.deviceId, HAGIS_BLE_SERVICE, this.uuid, bytes, { timeout: 60_000 });
   }
 }
 
@@ -65,7 +65,7 @@ class NativeDevice extends EventTarget implements BluetoothDeviceLike {
       },
       async getPrimaryService(uuid) {
         const service = (await client.getServices(id)).find((item) => item.uuid.toLowerCase() === uuid);
-        if (!service) throw new TransportError("connection_failed", "The device does not expose the Floyd service.");
+        if (!service) throw new TransportError("connection_failed", "The device does not expose the HAGIS service.");
         return {
           async getCharacteristic(characteristicUuid) {
             if (!service.characteristics.some((item) => item.uuid.toLowerCase() === characteristicUuid)) {
@@ -84,16 +84,16 @@ export const nativeBluetooth: BluetoothApiLike = {
     const { BleClient } = await import("@capacitor-community/bluetooth-le");
     await BleClient.initialize();
     const device = await BleClient.requestDevice({
-      services: [FLOYD_BLE_SERVICE],
-      namePrefix: FLOYD_DEVICE_NAME_PREFIX,
+      services: [HAGIS_BLE_SERVICE],
+      namePrefix: HAGIS_DEVICE_NAME_PREFIX,
     }).catch((error: unknown) => {
       if (error instanceof Error && /cancelled/i.test(error.message)) {
         throw new TransportError("cancelled", "No feeder was selected.", { cause: error });
       }
       throw error;
     });
-    if (!device.name?.startsWith(FLOYD_DEVICE_NAME_PREFIX)) {
-      throw new TransportError("no_devices", "The selected Bluetooth device is not a Floyd feeder.");
+    if (!device.name?.startsWith(HAGIS_DEVICE_NAME_PREFIX)) {
+      throw new TransportError("no_devices", "The selected Bluetooth device is not a HAGIS feeder.");
     }
     return new NativeDevice(BleClient, device.deviceId, device.name);
   },
