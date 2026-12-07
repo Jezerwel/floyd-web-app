@@ -130,7 +130,8 @@ describe("ControlsView", () => {
     const feed = optionValues(wheel(FEED_TIME));
     const rest = optionValues(wheel(REST_TIME));
     expect([Math.min(...feed), Math.max(...feed)]).toEqual([1, 60]);
-    expect([Math.min(...rest), Math.max(...rest)]).toEqual([5, 300]);
+    // Rest moves in 10-second steps: 0:10, 0:20, ... 5:00.
+    expect(rest).toEqual(Array.from({ length: 30 }, (_, index) => (index + 1) * 10));
     fireEvent.click(screen.getByRole("button", { name: "Manual" }));
     expect(Math.max(...optionValues(wheel(FEED_TIME)))).toBe(60);
     store.dispose();

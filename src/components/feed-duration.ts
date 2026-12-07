@@ -2,10 +2,10 @@
 export const DURATION_MIN_S = 1;
 export const DURATION_MAX_S = 60;
 
-/** Rest between intermittent feeds, in seconds. Five minutes at most, in 5-second steps. */
-export const REST_MIN_S = 5;
+/** Rest between intermittent feeds, in seconds. Five minutes at most, in 10-second steps. */
+export const REST_MIN_S = 10;
 export const REST_MAX_S = 300;
-export const REST_STEP_S = 5;
+export const REST_STEP_S = 10;
 
 // Feed sequence the firmware runs: impeller spins up alone, then impeller + auger for the feed
 // duration, then the impeller alone clears the last seeds. The firmware never pre-spins under 2.5 s.
