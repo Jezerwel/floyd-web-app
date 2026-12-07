@@ -299,7 +299,7 @@ function ScheduleEditor({ snapshot }: { snapshot: FeederSnapshot }) {
               </div>
             </fieldset>
             <div className="field field--wheel">
-              <span id="schedule-duration-label">Feed duration</span>
+              <span id="schedule-duration-label">Feed duration <span className="field-unit">(min:sec)</span></span>
               <DurationWheel
                 labelId="schedule-duration-label"
                 value={form.feedSeconds}

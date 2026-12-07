@@ -1074,18 +1074,6 @@ input:disabled {
   outline-offset: 2px;
 }
 
-.duration-wheel-unit {
-  position: absolute;
-  top: 50%;
-  right: 1.25rem;
-  z-index: 1;
-  color: var(--on-deep-muted);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  pointer-events: none;
-  transform: translateY(-50%);
-}
-
 .sr-only {
   position: absolute;
   width: 1px;
