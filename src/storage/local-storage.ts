@@ -1,4 +1,12 @@
 import type { FeedLogEntry } from "@/protocol";
+import {
+  clampSeconds,
+  DURATION_MAX_S,
+  DURATION_MIN_S,
+  REST_MAX_S,
+  REST_MIN_S,
+  REST_STEP_S,
+} from "@/components/feed-duration";
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -17,6 +25,9 @@ const LEGACY_STORAGE_KEYS: Record<keyof typeof STORAGE_KEYS, string> = {
   feedLogs: "floyd-feedlogs",
 };
 
+// New with HAGIS, so it has no legacy key.
+const INTERMITTENT_PRESETS_KEY = "hagis-intermittent-presets";
+
 function readItem(storage: StorageLike, name: keyof typeof STORAGE_KEYS): string | null {
   const value = storage.getItem(STORAGE_KEYS[name]);
   if (value !== null) return value;
@@ -27,6 +38,17 @@ function readItem(storage: StorageLike, name: keyof typeof STORAGE_KEYS): string
   }
   return legacy;
 }
+
+/** A saved intermittent setting. Seconds and speed percent, as the Controls screen shows them. */
+export interface IntermittentPreset {
+  id: string;
+  feedSeconds: number;
+  restSeconds: number;
+  /** Feed speed, 0–100 %. */
+  speed: number;
+}
+
+export const MAX_INTERMITTENT_PRESETS = 6;
 
 const emptyStorage: StorageLike = {
   getItem: () => null,
@@ -70,6 +92,49 @@ export function saveFeedLogs(storage: StorageLike, logs: FeedLogEntry[]): void {
     storage.setItem(STORAGE_KEYS.feedLogs, JSON.stringify(logs.slice(0, 100)));
   } catch {
     // Storage can be blocked by privacy mode; in-memory behavior remains usable.
+  }
+}
+
+/** Clamps a stored preset to today's limits, so an old save can never exceed them. */
+function toPreset(value: unknown): IntermittentPreset | null {
+  if (!value || typeof value !== "object") return null;
+  const entry = value as Record<string, unknown>;
+  if (
+    typeof entry.id !== "string" ||
+    typeof entry.feedSeconds !== "number" ||
+    typeof entry.restSeconds !== "number" ||
+    typeof entry.speed !== "number"
+  ) {
+    return null;
+  }
+  return {
+    id: entry.id,
+    feedSeconds: clampSeconds(entry.feedSeconds, DURATION_MIN_S, DURATION_MAX_S),
+    restSeconds: clampSeconds(entry.restSeconds, REST_MIN_S, REST_MAX_S, REST_STEP_S),
+    speed: clampSeconds(entry.speed, 0, 100),
+  };
+}
+
+export function loadIntermittentPresets(storage: StorageLike): IntermittentPreset[] {
+  try {
+    const raw = storage.getItem(INTERMITTENT_PRESETS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map(toPreset)
+      .filter((preset): preset is IntermittentPreset => preset !== null)
+      .slice(0, MAX_INTERMITTENT_PRESETS);
+  } catch {
+    return [];
+  }
+}
+
+export function saveIntermittentPresets(storage: StorageLike, presets: IntermittentPreset[]): void {
+  try {
+    storage.setItem(INTERMITTENT_PRESETS_KEY, JSON.stringify(presets.slice(0, MAX_INTERMITTENT_PRESETS)));
+  } catch {
+    // Storage can be blocked by privacy mode; presets then last for this session only.
   }
 }
 

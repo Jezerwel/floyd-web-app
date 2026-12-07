@@ -46,6 +46,9 @@
                2. feeding   impeller + auger forward for the app's feed duration (button: 5 s)
                3. post-spin auger off, impeller on for 0.5 s to throw the seeds left in it
                4. idle      both motors braked
+    Intermittent: a start_feed with restMs > 0 rests (both motors braked) after each feed, then feeds
+               again, until stop_feed. The loop runs here, so it keeps going when the app disconnects.
+               A rest is not idle, so the feeder does not deep-sleep during one.
     Speeds   : impeller capped at IMPELLER_MAX_PERCENT (75 %) driver duty, auger at AUGER_MAX_PERCENT.
     Clear jam: from the app only; auger in reverse, impeller braked.
     Speed-ups ramp over MOTOR_RAMP_*_MS so the RS-775 start current stays under the 20 A buck's limit.
@@ -61,9 +64,12 @@
 
   BLE contract (service 4fafc201-1fb5-459e-8fcc-c5c9c331914b), same as the web app:
     ...9141 Command   WRITE   {"action":..., "parameters":{...}, "timestamp":...}
+                              start_feed parameters: augerSpeed, impellerSpeed, preSpinMs, feedMs,
+                              postSpinMs, restMs (optional; > 0 loops until stop_feed)
     ...9142 Response  NOTIFY  {"type":"control_response"|"error","data":{...}}
     ...9143 Telemetry NOTIFY  {"type":"sensor_data","data":{motorState, augerSpeed, impellerSpeed,
-                                augerDirection, impellerDirection, buttonAPressed}}
+                                augerDirection, impellerDirection, buttonAPressed,
+                                intermittent, phaseRemainingMs}}
     ...9144 Status    READ/NOTIFY
     ...9145 Schedules READ/WRITE  pages: uint16 LE index, uint16 LE total, <=480 bytes JSON
     ...9147 Time      WRITE   uint32 LE Unix seconds [+ int16 LE UTC offset in minutes]
@@ -127,7 +133,8 @@ const uint32_t FEED_MIN_PRE_MS = 2500;
 const uint32_t FEED_DEFAULT_PRE_MS = FEED_MIN_PRE_MS;
 const uint32_t FEED_DEFAULT_FEED_MS = 5000;    // Button A feed
 const uint32_t FEED_DEFAULT_POST_MS = 500;     // impeller clears the last seeds
-const uint32_t FEED_MAX_MS = 30000;
+const uint32_t FEED_MAX_MS = 60000;            // 1 minute
+const uint32_t REST_MAX_MS = 300000;           // 5 minutes, between intermittent feeds
 const uint32_t SPIN_MAX_MS = 10000;
 const uint16_t JAM_DEFAULT_SPEED = 768;
 const uint32_t JAM_DEFAULT_MS = 2000;
@@ -238,6 +245,7 @@ const char* phaseName(Phase p) {
     case PHASE_FEEDING: return "feeding";
     case PHASE_POST_SPIN: return "post_spin";
     case PHASE_JAM_CLEAR: return "jam_clear";
+    case PHASE_RESTING: return "resting";
     default: return "idle";
   }
 }
@@ -336,6 +344,8 @@ void sendControlResponse(const char* action, bool success) {
   sendJson(responseChar, doc);
 }
 
+uint32_t phaseRemainingMs();  // defined with the feed actions below
+
 void sendTelemetry() {
   JsonDocument doc;
   doc["type"] = "sensor_data";
@@ -346,6 +356,8 @@ void sendTelemetry() {
   data["augerDirection"] = directionName(auger.dir);
   data["impellerDirection"] = directionName(impeller.dir);
   data["buttonAPressed"] = buttonA.pressed;
+  data["intermittent"] = phase != PHASE_IDLE && phase != PHASE_JAM_CLEAR && job.restMs > 0;
+  data["phaseRemainingMs"] = phaseRemainingMs();
   sendJson(telemetryChar, doc);
   lastTelemetryAt = millis();
   telemetryDirty = false;
@@ -356,7 +368,7 @@ void sendStatus() {
   doc["type"] = "status";
   JsonObject data = doc["data"].to<JsonObject>();
   data["connected"] = true;
-  data["firmware"] = "hagis-mk1-esp32s3-1.0";
+  data["firmware"] = "hagis-mk1-esp32s3-1.1";
   data["timeSynced"] = time(nullptr) > TIME_VALID_AFTER;
   sendJson(statusChar, doc);
 }
@@ -388,8 +400,9 @@ bool startFeed(const FeedJob& next) {
   job.preMs = constrain(job.preMs, FEED_MIN_PRE_MS, SPIN_MAX_MS);
   job.feedMs = min(job.feedMs, FEED_MAX_MS);
   job.postMs = min(job.postMs, SPIN_MAX_MS);
-  Serial.printf("[feed] start (%s) auger=%u impeller=%u feed=%lums\n", job.source,
-                job.augerSpeed, job.impellerSpeed, (unsigned long)job.feedMs);
+  job.restMs = min(job.restMs, REST_MAX_MS);
+  Serial.printf("[feed] start (%s) auger=%u impeller=%u feed=%lums rest=%lums\n", job.source,
+                job.augerSpeed, job.impellerSpeed, (unsigned long)job.feedMs, (unsigned long)job.restMs);
   enterPhase(PHASE_PRE_SPIN);
   return true;
 }
@@ -402,6 +415,21 @@ void startJamClear(uint16_t speed, uint32_t durationMs) {
   jamDurationMs = min(durationMs, JAM_MAX_MS);
   Serial.printf("[jam] reverse auger for %lums\n", (unsigned long)jamDurationMs);
   enterPhase(PHASE_JAM_CLEAR);
+}
+
+// Time left in the current timed phase, for the app's countdown. 0 when idle.
+uint32_t phaseRemainingMs() {
+  uint32_t length = 0;
+  switch (phase) {
+    case PHASE_PRE_SPIN: length = job.preMs; break;
+    case PHASE_FEEDING: length = job.feedMs; break;
+    case PHASE_POST_SPIN: length = job.postMs; break;
+    case PHASE_RESTING: length = job.restMs; break;
+    case PHASE_JAM_CLEAR: length = jamDurationMs; break;
+    default: return 0;
+  }
+  uint32_t elapsed = millis() - phaseStartedAt;
+  return elapsed >= length ? 0 : length - elapsed;
 }
 
 void stopAll(const char* reason) {
@@ -421,10 +449,14 @@ void updateSequence() {
       break;
     case PHASE_POST_SPIN:
       if (elapsed >= job.postMs) {
-        enterPhase(PHASE_IDLE);
+        // Intermittent feeds rest, then start the next cycle; other feeds end here.
+        enterPhase(job.restMs > 0 ? PHASE_RESTING : PHASE_IDLE);
         sendFeedComplete(true, nullptr);
-        Serial.println("[feed] complete");
+        Serial.println(job.restMs > 0 ? "[feed] cycle complete, resting" : "[feed] complete");
       }
+      break;
+    case PHASE_RESTING:
+      if (elapsed >= job.restMs) enterPhase(PHASE_PRE_SPIN);
       break;
     case PHASE_JAM_CLEAR:
       if (elapsed >= jamDurationMs) {
@@ -664,6 +696,7 @@ void handleCommand(const char* json) {
       (uint32_t)(params["feedMs"] | (long)FEED_DEFAULT_FEED_MS),
       (uint32_t)(params["postSpinMs"] | (long)FEED_DEFAULT_POST_MS),
       "app",
+      (uint32_t)(params["restMs"] | 0L),
     };
     if (startFeed(next)) sendControlResponse(action, true);
     else sendError("The feeder is busy.");

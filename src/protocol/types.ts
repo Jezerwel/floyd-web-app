@@ -50,7 +50,9 @@ export type MotorState =
   | "pre_spin"
   | "feeding"
   | "post_spin"
-  | "jam_clear";
+  | "jam_clear"
+  /** Intermittent feeding: between feeds, motors off, the next feed starts on its own. */
+  | "resting";
 
 /** H-bridge state from the two enable pins: forward = 1/0, reverse = 0/1, brake = 0/0. */
 export type MotorDirection = "forward" | "reverse" | "brake";
@@ -65,6 +67,10 @@ export interface DeviceData {
   impellerDirection?: MotorDirection;
   /** Physical Button A (start). */
   buttonAPressed?: boolean;
+  /** True while an intermittent loop runs (feeding or resting). */
+  intermittent?: boolean;
+  /** App clock (ms) when the current motor phase ends, from the feeder's phaseRemainingMs. */
+  phaseEndsAt?: number;
   wifiRssi?: number;
   feederConfig?: FeederConfig;
   lastUpdate?: number;

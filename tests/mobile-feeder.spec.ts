@@ -212,11 +212,11 @@ test.describe("iPhone layout and native Bluetooth bridge", () => {
     await expect(page.getByRole("button", { name: "Add schedule" })).toBeEnabled();
     await expect(page.getByText(/scheduled feeds may not run/i)).toHaveCount(0);
     await page.getByRole("link", { name: "Controls" }).tap();
-    await page.getByRole("button", { name: "FEED", exact: true }).tap();
-    await expect(page.getByRole("button", { name: "STOP", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Feed", exact: true }).tap();
+    await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth === window.innerWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath("iphone-feeding.png"), scale: "css", fullPage: true });
     await page.getByRole("button", { name: "Disconnect" }).tap();
-    await expect(page.getByRole("button", { name: "FEED", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Feed", exact: true })).toBeDisabled();
   });
 });

@@ -115,11 +115,16 @@ function asMotorState(value: unknown): DeviceData["motorState"] | undefined {
     value === "pre_spin" ||
     value === "feeding" ||
     value === "post_spin" ||
-    value === "jam_clear"
+    value === "jam_clear" ||
+    value === "resting"
   ) {
     return value;
   }
   return undefined;
+}
+
+function phaseEndsAt(remainingMs: number | undefined, now: number): number | undefined {
+  return remainingMs !== undefined && remainingMs > 0 ? now + remainingMs : undefined;
 }
 
 function asMotorDirection(value: unknown): MotorDirection | undefined {
@@ -458,6 +463,9 @@ export class FeederStore {
           augerDirection: asMotorDirection(data.augerDirection) ?? previous.augerDirection,
           impellerDirection: asMotorDirection(data.impellerDirection) ?? previous.impellerDirection,
           buttonAPressed: asBoolean(data.buttonAPressed) ?? previous.buttonAPressed,
+          // Older firmware sends neither field: no loop, no countdown.
+          intermittent: asBoolean(data.intermittent) ?? false,
+          phaseEndsAt: phaseEndsAt(asFiniteNumber(data.phaseRemainingMs), this.now()),
           lastUpdate: message.timestamp,
           esp32Connected: true,
         },

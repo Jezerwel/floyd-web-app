@@ -15,7 +15,7 @@ struct Motor {
   uint32_t maxPercent;  // driver duty at speed 1023 (hard ceiling)
 };
 
-enum Phase : uint8_t { PHASE_IDLE, PHASE_PRE_SPIN, PHASE_FEEDING, PHASE_POST_SPIN, PHASE_JAM_CLEAR };
+enum Phase : uint8_t { PHASE_IDLE, PHASE_PRE_SPIN, PHASE_FEEDING, PHASE_POST_SPIN, PHASE_JAM_CLEAR, PHASE_RESTING };
 
 struct FeedJob {
   uint16_t augerSpeed;
@@ -24,6 +24,8 @@ struct FeedJob {
   uint32_t feedMs;
   uint32_t postMs;
   const char* source;  // "app", "button", "schedule", "jam"
+  // Keep last: positional initializers that omit it get 0.
+  uint32_t restMs;     // 0 = feed once; > 0 = intermittent: rest this long, then feed again until stopped
 };
 
 struct Button {

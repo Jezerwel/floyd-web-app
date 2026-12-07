@@ -11,6 +11,7 @@ function motorLabel(state: string | undefined): string {
     pre_spin: "Getting ready",
     feeding: "Feeding",
     post_spin: "Finishing up",
+    resting: "Resting",
     jam_clear: "Unclogging",
   };
   return labels[state ?? "idle"] ?? "Idle";

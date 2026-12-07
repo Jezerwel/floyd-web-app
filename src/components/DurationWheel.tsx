@@ -1,14 +1,7 @@
+import { useMemo } from "react";
 import { WheelPicker, WheelPickerWrapper, type WheelPickerOption } from "@ncdai/react-wheel-picker";
 import "@ncdai/react-wheel-picker/style.css";
-import { DURATION_MAX_S, DURATION_MIN_S } from "./feed-duration";
-
-const OPTIONS: WheelPickerOption<number>[] = Array.from(
-  { length: DURATION_MAX_S - DURATION_MIN_S + 1 },
-  (_, index) => {
-    const seconds = DURATION_MIN_S + index;
-    return { value: seconds, label: String(seconds).padStart(2, "0"), textValue: String(seconds) };
-  },
-);
+import { DURATION_MAX_S, DURATION_MIN_S, formatMmSs, spokenDuration } from "./feed-duration";
 
 interface DurationWheelProps {
   value: number;
@@ -16,10 +9,31 @@ interface DurationWheelProps {
   labelId: string;
   disabled: boolean;
   onChange: (seconds: number) => void;
+  /** Seconds. Defaults: the feed range, 1–60 in steps of 1. */
+  min?: number;
+  max?: number;
+  step?: number;
 }
 
-/** Looping wheel of whole seconds, 1–30. Scroll, drag, or use the arrow keys. */
-export function DurationWheel({ value, labelId, disabled, onChange }: DurationWheelProps) {
+function buildOptions(min: number, max: number, step: number): WheelPickerOption<number>[] {
+  const options: WheelPickerOption<number>[] = [];
+  for (let seconds = min; seconds <= max; seconds += step) {
+    options.push({ value: seconds, label: formatMmSs(seconds), textValue: String(seconds) });
+  }
+  return options;
+}
+
+/** Looping wheel of durations shown as mm:ss; label it with the unit. Scroll, drag, or use the arrow keys. */
+export function DurationWheel({
+  value,
+  labelId,
+  disabled,
+  onChange,
+  min = DURATION_MIN_S,
+  max = DURATION_MAX_S,
+  step = 1,
+}: DurationWheelProps) {
+  const options = useMemo(() => buildOptions(min, max, step), [min, max, step]);
   return (
     <div
       className="duration-wheel"
@@ -30,7 +44,7 @@ export function DurationWheel({ value, labelId, disabled, onChange }: DurationWh
     >
       <WheelPickerWrapper className="duration-wheel-picker">
         <WheelPicker
-          options={OPTIONS}
+          options={options}
           value={value}
           onValueChange={onChange}
           infinite
@@ -43,9 +57,8 @@ export function DurationWheel({ value, labelId, disabled, onChange }: DurationWh
           }}
         />
       </WheelPickerWrapper>
-      <span className="duration-wheel-unit" aria-hidden="true">sec</span>
       {/* The library has no ARIA of its own; announce the value here. */}
-      <output className="sr-only" aria-live="polite">{value === 1 ? "1 second" : `${value} seconds`}</output>
+      <output className="sr-only" aria-live="polite">{spokenDuration(value)}</output>
     </div>
   );
 }
