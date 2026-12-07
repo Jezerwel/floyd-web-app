@@ -20,7 +20,7 @@
              joins the ESP32 to the driver. Both bucks share the battery negative, so the grounds
              still meet at the battery. OPTO_INVERTED sets the polarity for all six.
              The PC817 is slow, so the PWM runs at 1 kHz instead of the driver's 15 kHz.
-    Button   One momentary (self-reset) start button to GND. There is no stop button.
+    Button   One momentary (self-reset) button to GND: starts a feed, and stops an intermittent loop.
 
   Wiring (SuperMini GPIO numbers; each line goes ESP32 -> PC817 -> driver)
     GPIO2 - Impeller Forward Enable (A)  GPIO6 - Auger Forward Enable (a)
@@ -40,8 +40,8 @@
   Button:       inverted logic, pressed = LOW (internal pull-up, wire button to GND)
 
   Behaviour
-    Button A : start a feed with the defaults below (ignored while the motors run).
-               To stop, use the app.
+    Button A : when idle, start a feed with the defaults below. During an intermittent loop
+               (feeding or resting), stop the loop. Ignored during a single feed; stop that from the app.
     Feed     : 1. pre-spin  impeller only, at least FEED_MIN_PRE_MS (2.5 s) so its start current settles
                2. feeding   impeller + auger forward for the app's feed duration (button: 5 s)
                3. post-spin auger off, impeller on for 0.5 s to throw the seeds left in it
@@ -345,6 +345,7 @@ void sendControlResponse(const char* action, bool success) {
 }
 
 uint32_t phaseRemainingMs();  // defined with the feed actions below
+bool inIntermittentLoop();    // defined with the buttons below
 
 void sendTelemetry() {
   JsonDocument doc;
@@ -356,7 +357,7 @@ void sendTelemetry() {
   data["augerDirection"] = directionName(auger.dir);
   data["impellerDirection"] = directionName(impeller.dir);
   data["buttonAPressed"] = buttonA.pressed;
-  data["intermittent"] = phase != PHASE_IDLE && phase != PHASE_JAM_CLEAR && job.restMs > 0;
+  data["intermittent"] = inIntermittentLoop();
   data["phaseRemainingMs"] = phaseRemainingMs();
   sendJson(telemetryChar, doc);
   lastTelemetryAt = millis();
@@ -485,10 +486,18 @@ bool pollButton(Button& b) {
   return false;
 }
 
+bool inIntermittentLoop() {
+  return phase != PHASE_IDLE && phase != PHASE_JAM_CLEAR && job.restMs > 0;
+}
+
 void updateButtons() {
-  if (pollButton(buttonA) && phase == PHASE_IDLE) {
+  if (!pollButton(buttonA)) return;
+  if (phase == PHASE_IDLE) {
     startFeed({FEED_DEFAULT_AUGER, FEED_DEFAULT_IMPELLER, FEED_DEFAULT_PRE_MS,
                FEED_DEFAULT_FEED_MS, FEED_DEFAULT_POST_MS, "button"});
+  } else if (inIntermittentLoop()) {
+    // The loop has no end of its own; this lets someone at the feeder end it without the app.
+    stopAll("Stopped with Button A");
   }
 }
 

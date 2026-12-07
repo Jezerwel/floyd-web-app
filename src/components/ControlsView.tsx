@@ -153,7 +153,7 @@ export function ControlsView() {
       {mode === "intermittent" ? (
         <section className="panel control-panel" aria-labelledby="intermittent-heading">
           <h2 id="intermittent-heading" className="sr-only">Intermittent</h2>
-          <p className="muted-copy">Feeds, rests, and repeats until you press Stop.</p>
+          <p className="muted-copy">Feeds, rests, and repeats until you press Stop here or the button on the feeder.</p>
           <div className="control-grid">
             {dial}
             <div className="wheel-pair">
