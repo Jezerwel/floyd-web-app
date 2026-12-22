@@ -7,7 +7,7 @@ G = 9.81
 DRUM_R, DRUM_H, CONE_H, OUT_R = 0.3095, 0.390, 0.295, 0.032
 AUGER_D, CORE_D, PITCH = 0.062, 0.016, 0.050
 ROTOR_R, INLET_R, TILT, SPOUT_Z = 0.100, 0.055, 12, 0.351
-BASE_HALF, EMPTY_KG = 0.3925, 73.0          # weight from the 3D model
+BASE_HALF, EMPTY_KG = 0.3925, 76.7          # weight from the 3D model
 # --- feed (published range 0.23-0.71 kg/L, repose 27-38 deg)
 BULK = {"light": 0.30, "typical": 0.45, "dense": 0.60}
 # --- firmware (HAGIS.ino)
@@ -17,8 +17,10 @@ PRE_S, FEED_S, POST_S, FEED_MAX_S = 2.5, 5.0, 0.5, 60
 FILL = 0.70          # how full the auger runs
 MU = 0.30            # pellet on blade friction
 CD, PELLET_RHO = 0.8, 650
-BATT_WH, BATT_USE = 4 * 3.6 * 2.6, 0.80
-IMP_W, AUG_W = 60, 19.2
+BATT_WH, BATT_USE = 12.8 * 20, 0.80      # 4S LiFePO4, 20 Ah
+IMP_W, AUG_W = 35, 19.2                  # impeller: about 16 W on the shaft at 1,500 rpm
+PANEL_W, SUN_H, CHARGE_EFF = 20, 3.0, 0.70
+RPM_LOW, RPM_RUN, RPM_MAX = 1200, 1500, 1600   # RPM_MAX keeps pellets near 20 m/s, where salmon pellets began to chip
 
 
 def hopper():
@@ -64,8 +66,13 @@ def fan_w(rpm):     # windage of a bladed disc, power number 2 ASSUMED
 
 def battery(always_on, feeds=4):
     feed = ((PRE_S + FEED_S + POST_S) * IMP_W + FEED_S * AUG_W) / 3600 / 0.9 * feeds
-    idle = 0.55 * 24 if always_on else (0.01 * 24 + 0.9 * 20 / 3600 * 96)   # W average, ASSUMED
+    idle = 0.70 * 24 if always_on else (0.01 * 24 + 0.9 * 20 / 3600 * 96)   # W average, ASSUMED
     return feed, idle, BATT_WH * BATT_USE / (feed + idle)
+
+
+def solar():
+    """Usable energy from the panel, Wh a day"""
+    return PANEL_W * SUN_H * CHARGE_EFF
 
 
 def tipping(feed_kg):
@@ -82,8 +89,9 @@ if __name__ == "__main__":
     v, rpm = auger()
     print(f"Auger: {v*1000:.0f} mL/turn, {rpm:.1f} rpm at default duty (free speed)")
     for n, b in BULK.items(): print(f"  {n}: {v*b*1000:.0f} g/turn, {v*b*1000*rpm/60:.1f} g/s, 5 s = {v*b*1000*rpm/60*5:.0f} g, 60 s = {v*b*rpm:.2f} kg, full speed {v*b*1000*AUGER_RPM_FREE*.98/60:.1f} g/s")
-    for r in (1000, 1500, 2000, 2500, 3000, 4000):
+    for r in (1000, 1200, 1500, 1600, 2000, 3000):
         s, a, off = blade(r)
         print(f"{r} rpm: exit {s:.1f} m/s, turn {a:.0f} deg, {off:.0f} deg off tangent, 3 mm {throw(s,3):.1f} m, 5 mm {throw(s,5):.1f} m, 8 mm {throw(s,8):.1f} m, windage {fan_w(r):.0f} W")
     for on in (True, False): print("Battery", "4G always on" if on else "sleeping, 20 s check every 15 min", "feed %.2f Wh/d, idle %.2f Wh/d, %.1f days" % battery(on))
+    print(f"Solar: {solar():.0f} Wh/d from {PANEL_W} W")
     for kg in (0, 57): print(f"Tips at {tipping(kg):.0f} m/s ({tipping(kg)*3.6:.0f} km/h) with {kg} kg feed")

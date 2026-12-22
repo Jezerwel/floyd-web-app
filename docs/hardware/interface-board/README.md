@@ -1,6 +1,6 @@
-# HAGIS interface board, rev A
+# HAGIS interface board, rev B
 
-Carries the six PC817 channels, the relay driver, the 5 V distribution and the sensor connectors.
+Carries five PC817 channels, the relay driver, the 5 V distribution and the sensor connectors.
 112 x 96 mm, two layers, through-hole parts only. **Proposed design: never manufactured or bench-tested.**
 
 Motor current does not pass through this board. See `../hagis-4g-schematic.pdf` for the circuit and
@@ -24,12 +24,20 @@ Break the ESP32 end out into single wires: it does not plug straight into the Li
 |---|---|---|---|---|---|
 | 1 | +3V3 | 3V3 | 2 | GND | GND |
 | 3 | SDA | GPIO2 | 4 | SCL | GPIO1 |
-| 5 | Button A | GPIO8 | 6 | Food sensor XSHUT | GPIO39 |
-| 7 | Seed beam | GPIO42 | 8 | GND | GND |
-| 9 | Impeller A | GPIO15 | 10 | Impeller B | GPIO16 |
+| 5 | Button A | GPIO8 | 6 | Water temperature, 1-Wire | GPIO39 |
+| 7 | Pellet beam | GPIO42 | 8 | GND | GND |
+| 9 | Impeller A | GPIO15 | 10 | Impeller speed (tach) | GPIO16 |
 | 11 | Impeller PA | GPIO7 | 12 | Auger a | GPIO6 |
 | 13 | Auger b | GPIO40 | 14 | Auger Pa | GPIO41 |
 | 15 | Relay enable | GPIO38 | 16 | GND | GND |
+
+## Changed from rev A
+
+- J15 INTERLOCK: the relay coil current runs through the hatch and lid switches. Leave it open and the motors cannot get power.
+- J12 TACH (impeller speed), J13 WATER TEMP and J14 I2C SPARE are new. J9 now serves both lid sensors.
+- The impeller's reverse channel is gone. R22 holds driver pin B low, and its GPIO reads the speed sensor instead.
+
+This pin list is for the LilyGO **T-SIM7670G S3**. The similar "T-SIM7670G S3 Standard" uses different pins and will not work with it.
 
 ## J2, driver
 

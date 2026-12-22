@@ -23,7 +23,6 @@ CLEAR = 0.3
 VIA_D, VIA_DRILL = 0.9, 0.45
 
 R_S = ("Resistor_THT", "R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal")
-R_1W = ("Resistor_THT", "R_Axial_DIN0411_L9.9mm_D3.6mm_P15.24mm_Horizontal")
 OPTO = ("Package_DIP", "DIP-4_W7.62mm")
 TERM = ("TerminalBlock_Phoenix", "TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal")
 
@@ -35,24 +34,29 @@ def xh(n):
 # ref: (footprint, value, x, y, rotation, nets by pad number)
 PARTS = {
     "J1": (("Connector_IDC", "IDC-Header_2x08_P2.54mm_Vertical"), "ESP32", 9, 38, 0,
-           ["+3V3", "GND", "SDA", "SCL", "BTN", "XSHUT", "BEAM", "GND",
-            "IMP_FWD", "IMP_REV", "IMP_PWM", "AUG_FWD", "AUG_REV", "AUG_PWM", "RELAY_EN", "GND"]),
+           ["+3V3", "GND", "SDA", "SCL", "BTN", "WATER", "BEAM", "GND",
+            "IMP_FWD", "TACH", "IMP_PWM", "AUG_FWD", "AUG_REV", "AUG_PWM", "RELAY_EN", "GND"]),
     "J2": (xh(8), "DRIVER", 105, 33, 270, ["DRV_5V", "GND", "A", "B", "PA", "a", "b", "Pa"]),
     "J8": (xh(4), "INA226", 12, 8, 0, ["+3V3", "GND", "SDA", "SCL"]),
-    "J9": (xh(5), "FOOD LEVEL", 29, 8, 0, ["+3V3", "GND", "SDA", "SCL", "XSHUT"]),
-    "J10": (xh(3), "SEED BEAM", 48, 8, 0, ["DRV_5V", "GND", "BEAM"]),
-    "J11": (xh(2), "BUTTON A", 64, 8, 0, ["BTN", "GND"]),
+    "J9": (xh(4), "LID SENSORS", 28, 8, 0, ["+3V3", "GND", "SDA", "SCL"]),
+    "J14": (xh(4), "I2C SPARE", 44, 8, 0, ["+3V3", "GND", "SDA", "SCL"]),
+    "J10": (xh(3), "PELLET BEAM", 60, 8, 0, ["DRV_5V", "GND", "BEAM"]),
+    "J12": (xh(3), "TACH", 74, 8, 0, ["DRV_5V", "GND", "TACH"]),
+    "J13": (xh(3), "WATER TEMP", 86, 8, 0, ["+3V3", "GND", "WATER"]),
+    "J11": (xh(2), "BUTTON", 99, 8, 0, ["BTN", "GND"]),
     "J3": (TERM, "5V IN", 11, 90, 0, ["+5V_RAW", "GND"]),
     "J4": (TERM, "SW2", 28, 90, 0, ["+5V_RAW", "+5V_SYS"]),
     "J5": (TERM, "5V OUT", 45, 90, 0, ["+5V_SYS", "GND"]),
-    "J6": (TERM, "VSYS IN", 68, 90, 0, ["VSYS_F", "GND"]),
-    "J7": (TERM, "RELAY COIL", 90, 90, 0, ["COIL_P", "COIL_N"]),
+    "J6": (TERM, "VSYS IN", 65, 90, 0, ["VSYS_F", "GND"]),
+    "J15": (TERM, "INTERLOCK", 78, 90, 0, ["VSYS_F", "COIL_P"]),
+    "J7": (TERM, "RELAY COIL", 91, 90, 0, ["COIL_P", "COIL_N"]),
     "C2": (("Capacitor_THT", "CP_Radial_D10.0mm_P5.00mm"), "1000u 10V", 13, 71, 0, ["+5V_RAW", "GND"]),
     "R4": (R_S, "4k7 opt", 24, 18.8, 0, ["+3V3", "SDA"]),
     "R5": (R_S, "4k7 opt", 24, 22.6, 0, ["+3V3", "SCL"]),
     "R6": (R_S, "10k", 40, 18.8, 0, ["+3V3", "BEAM"]),
-    "C3": (("Capacitor_THT", "C_Disc_D5.0mm_W2.5mm_P5.00mm"), "100n", 62, 19, 0, ["BTN", "GND"]),
-    "R1": (R_1W, "15R 1W", 68, 75, 0, ["VSYS_F", "COIL_P"]),
+    "C3": (("Capacitor_THT", "C_Disc_D5.0mm_W2.5mm_P5.00mm"), "100n", 97, 19, 0, ["BTN", "GND"]),
+    "R8": (R_S, "10k", 60, 18.8, 0, ["+3V3", "TACH"]),
+    "R9": (R_S, "4k7", 80, 18.8, 0, ["+3V3", "WATER"]),
     "D1": (("Diode_THT", "D_DO-41_SOD81_P10.16mm_Horizontal"), "1N4007", 91, 75, 0, ["COIL_P", "COIL_N"]),
     "Q1": (("Package_TO_SOT_THT", "TO-220-3_Vertical"), "IRLZ44N", 52, 76, 0, ["GATE", "COIL_N", "GND"]),
     "R2": (R_S, "100R", 32, 71, 0, ["RELAY_EN", "GATE"]),
@@ -61,6 +65,9 @@ PARTS = {
 CH = [("IMP_FWD", "A"), ("IMP_REV", "B"), ("IMP_PWM", "PA"), ("AUG_FWD", "a"), ("AUG_REV", "b"), ("AUG_PWM", "Pa")]
 for i, (src, out) in enumerate(CH):
     y = 26 + i * 7.6
+    if out == "B":   # impeller never reverses: hold B low, no optocoupler
+        PARTS["R22"] = (R_S, "470R", 74, y + 2.54, 0, [out, "GND"])
+        continue
     PARTS[f"R{11+i}"] = (R_S, "220R", 36, y, 0, [src, f"LED{i+1}"])
     PARTS[f"OK{i+1}"] = (OPTO, "PC817", 54, y, 0, [f"LED{i+1}", "GND", out, "DRV_5V"])
     PARTS[f"R{21+i}"] = (R_S, "470R", 74, y + 2.54, 0, [out, "GND"])
@@ -68,7 +75,8 @@ for i, (src, out) in enumerate(CH):
 WIDTH = {"+5V_RAW": 2.5, "+5V_SYS": 2.5, "VSYS_F": 1.2, "COIL_P": 1.2, "COIL_N": 1.2, "DRV_5V": 0.8, "+3V3": 0.6}
 PIN_LABELS = {
     "J2": ["+5V", "GND", "A", "B", "PA", "a", "b", "Pa"], "J8": ["3V3", "GND", "SDA", "SCL"],
-    "J9": ["3V3", "GND", "SDA", "SCL", "XSH"], "J10": ["+5V", "GND", "OUT"], "J11": ["BTN", "GND"],
+    "J9": ["3V3", "GND", "SDA", "SCL"], "J14": ["3V3", "GND", "SDA", "SCL"], "J10": ["+5V", "GND", "OUT"],
+    "J12": ["+5V", "GND", "OUT"], "J13": ["3V3", "GND", "DATA"], "J15": ["SW", "SW"], "J11": ["BTN", "GND"],
     "J3": ["+5V", "GND"], "J4": ["SW", "SW"], "J5": ["+5V", "GND"], "J6": ["VSYS", "GND"], "J7": ["+", "-"],
 }
 
@@ -132,20 +140,20 @@ for ref, ((lib, name), value, x, y, rot, pin_nets) in PARTS.items():
             s = PIN_LABELS[ref][int(num) - 1]
             if ref == "J2":
                 silk(px - 4.4, py, s, 1.0, 0, 1)
-            elif ref in ("J3", "J4", "J5", "J6", "J7"):
+            elif ref in ("J3", "J4", "J5", "J6", "J7", "J15"):
                 silk(px, py - 7.0, s, 1.0)
             else:
                 silk(px, py + 5.5, s, 0.8, 90)
     if ref in PIN_LABELS and ref != "J2":
         xs = [p[1] for p in pads[-len(pin_nets):]]
-        silk(sum(xs) / len(xs), y - (9.0 if y > 50 else 4.7), value, 1.1)
+        silk(sum(xs) / len(xs), y - (9.0 if y > 50 else 4.7), value, 1.1 if y > 50 else 1.0)
     if ref.startswith("J"):
         f.Reference().SetVisible(False)
 silk(101, 28, "TO DRIVER", 1.1)
 silk(11, 30.8, "TO ESP32", 1.1)
-silk(82, 8, "FeedFrendz HAGIS", 1.6, 0, -1)
-silk(82, 11, "interface board rev A", 1.1, 0, -1)
-silk(82, 13.4, "bench-test before use", 0.9, 0, -1)
+silk(91, 48, "FeedFrendz HAGIS", 1.6, 90)
+silk(93.8, 48, "interface board rev B", 1.1, 90)
+silk(96, 48, "bench-test before use", 0.9, 90)
 for x, y in ((4, 4), (W - 4, 4), (4, H - 4), (W - 4, H - 4)):
     f = k.FootprintLoad(LIB + "MountingHole.pretty", "MountingHole_3.2mm_M3")
     f.SetFPID(k.LIB_ID("MountingHole", "MountingHole_3.2mm_M3"))

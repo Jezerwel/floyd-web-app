@@ -73,16 +73,22 @@ def power(d):
          "Same net name = same wire on every sheet.", 9.5)
     # sources
     d += elm.Battery().at((1.5, 14.2)).to((1.5, 17)).reverse()
-    text(d, (0.9, 15.6), "BT1\n4S 18650\n14.4 V nom\n16.8 V full", ha="right", size=8.5)
+    text(d, (0.9, 15.6), "BT1\n4S LiFePO4\n12.8 V, 20 Ah\n10-14.6 V", 8.5, NEW, "right")
     gnd(d, (1.5, 14.2))
     wire(d, (1.5, 17), (2.5, 17), lw=P)
     d += elm.Fuse().at((2.5, 17)).to((5, 17)).color(NEW).label("F1  20 A slow", fontsize=9)
     wire(d, (5, 17), (6.6, 17), lw=P)
-    j = block(d, -0.4, 9.7, 2.6, 1.8, "J1 external supply", right=("+", "-"), color=NEW, sub="XT60, 15-16.8 V DC")
+    j = block(d, -0.4, 9.7, 2.6, 1.8, "J1 external supply", right=("+", "-"), color=NEW, sub="XT60, 12-14.6 V DC, 10 A")
     gnd(d, j["-"])
     wire(d, j["+"], (3.0, j["+"][1]), color=NEW, lw=P)
     d += elm.Fuse().at((3.0, j["+"][1])).to((5.2, j["+"][1])).color(NEW).label("F2  15 A", fontsize=9)
     wire(d, (5.2, j["+"][1]), (6.0, j["+"][1]), (6.0, 15), (6.6, 15), color=NEW, lw=P)
+    # solar charger, straight to the battery
+    dot(d, (1.5, 17)); wire(d, (1.5, 17), (1.5, 18), color=NEW); net(d, (1.5, 18), "BAT+", "right", NEW)
+    sc = block(d, 3.0, 5.2, 3.4, 2.0, "U8  solar charger, 14.2 V LiFePO4", left=("PV+", "PV-"), right=("BAT+", "BAT-"), color=NEW,
+               sub="e.g. Genasun GV-5-Li-14.2V; F4 5 A in BAT+")
+    net(d, sc["PV+"], "PANEL+", "left", NEW); net(d, sc["PV-"], "PANEL-", "left", NEW)
+    net(d, sc["BAT+"], "BAT+", "right", NEW); gnd(d, sc["BAT-"])
     # source switch
     for p in ((6.6, 17), (6.6, 15), (8.2, 16)):
         d += elm.Dot(open=True).at(p)
@@ -106,7 +112,7 @@ def power(d):
     text(d, (14.9, 16.4), "VSYS", 10)
     dot(d, (13.6, 16)); wire(d, (13.6, 16), (13.6, 15.3), color=NEW)
     d += elm.Zener().at((13.6, 13.9)).to((13.6, 15.3)).color(NEW)
-    text(d, (13.2, 14.6), "D2\nSMBJ18A", 8, NEW, "right"); gnd(d, (13.6, 13.9))
+    text(d, (12.95, 14.6), "D2\nSMBJ18A", 8, NEW, "right"); gnd(d, (13.6, 13.9))
     # relay contact
     for p in ((18, 16), (19.6, 16)):
         d += elm.Dot(open=True).at(p).color(NEW)
@@ -115,20 +121,20 @@ def power(d):
     text(d, (18.8, 17.1), "closed only while feeding", 8, NEW, "center")
     d += elm.Line().at((18.8, 16.3)).to((18.8, 13.3)).color(NEW).linestyle("--").linewidth(0.8)
     wire(d, (19.6, 16), (21.4, 16), lw=P)
-    b = block(d, 22, 14.2, 3.4, 2.4, "U2  motor buck (SZBK07)", left=("IN+", "IN-"), right=("OUT+", "OUT-"),
-              sub="CV 12.0 V, CC 15 A, heatsinks are live")
-    gnd(d, b["IN-"]); gnd(d, b["OUT-"])
-    wire(d, b["OUT+"], (29.6, 16), lw=P); net(d, (29.6, 16), "+12V_MOT")
+    d += elm.Resistor().at((21.4, 16)).to((23.9, 16)).color(NEW).label("R7  0.1 Ω, 10 W", fontsize=9)
+    text(d, (22.65, 15.4), "limits the surge into C1,\nso K1 does not weld", 8, NEW, "center")
+    wire(d, (23.9, 16), (29.6, 16), lw=P); net(d, (29.6, 16), "VMOT")
     # motor bus clamp + bulk
     dot(d, (26.6, 16)); d += elm.Capacitor(polar=True).at((26.6, 16)).to((26.6, 13.6)).color(NEW)
-    text(d, (27.0, 14.2), "C1 2200 µF\n35 V low ESR", 8, NEW); gnd(d, (26.6, 13.6))
+    text(d, (27.0, 14.2), "C1 470 µF\n35 V low ESR", 8, NEW); gnd(d, (26.6, 13.6))
     dot(d, (29.0, 16)); wire(d, (29.0, 16), (29.0, 15.4), color=NEW)
     d += elm.Zener().at((29.0, 13.6)).to((29.0, 15.4)).color(NEW)
     text(d, (29.4, 14.45), "D3\n1.5KE18A", 8, NEW); gnd(d, (29.0, 13.6))
     # relay coil
-    net(d, (16.4, 14.9), "VSYS_F", "right", NEW)
-    d += elm.Resistor().at((16.4, 14.9)).to((16.4, 13.4)).color(NEW)
-    text(d, (16.05, 14.15), "R1\n15 Ω 1 W", 8.5, NEW, "right")
+    net(d, (16.4, 15.4), "VSYS_F", "right", NEW)
+    for y1, n in ((15.4, "S2 hatch"), (14.4, "S3 lid")):   # closed only when shut
+        wire(d, (16.4, y1), (16.4, y1 - 0.2), color=NEW); wire(d, (16.4, y1 - 0.8), (16.65, y1 - 0.2), color=NEW, lw=2)
+        wire(d, (16.4, y1 - 0.8), (16.4, y1 - 1), color=NEW); text(d, (16.05, y1 - 0.5), n, 8.5, NEW, "right")
     d += elm.Inductor2().at((16.4, 13.4)).to((16.4, 11.4)).color(NEW)
     d += elm.Line().at((16.7, 12.4)).to((18.8, 13.3)).color(NEW).linestyle("--").linewidth(0.8)
     text(d, (15.9, 12.4), "K1 coil\n12 V, 30 A+\nautomotive", 8, NEW, "right")
@@ -158,7 +164,7 @@ def power(d):
     dot(d, (17.4, 5.2)); wire(d, (17.4, 5.2), (17.4, 6.2), color=NEW)
     net(d, (17.4, 6.2), "VSYS_F (relay coil)", "left", NEW)
     b5 = block(d, 18, 3.4, 3.4, 2.4, "U3  5 V buck, 3 A or more", left=("VIN", "GND"), right=("VOUT", "GND "),
-               color=NEW, sub="e.g. Pololu D36V50F5")
+               color=NEW, sub="5.0-5.2 V at the 4G board")
     wire(d, (17.4, 5.2), b5["VIN"], color=NEW); gnd(d, b5["GND"]); gnd(d, b5["GND "])
     y5 = b5["VOUT"][1]
     wire(d, b5["VOUT"], (25, y5), color=NEW); dot(d, (23, y5))
@@ -170,14 +176,14 @@ def power(d):
     text(d, (25.75, y5 + 1.45), "SW2  3 A or more", color=NEW, ha="center")
     text(d, (25.75, y5 + 1.05), "OPEN before plugging in USB", 8, NEW, "center")
     wire(d, (26.5, y5), (28.2, y5), color=NEW); net(d, (28.2, y5), "+5V_SYS", "right", NEW)
-    text(d, (0, 6.6), "Grounding\n"
+    text(d, (0, 3.9), "Grounding\n"
          "All GND symbols meet at one star point: battery negative.\n"
          "Run motor/driver, 5 V buck and signal returns as separate wires.\n"
          "Take the INA226 IN+/IN- wires straight from the shunt's own pads.", 9, va="top")
-    text(d, (0, 3.6), "Setup\n"
-         "Set U2 to 12.0 V and 15 A before connecting the driver.\n"
-         "U2 needs about 3 V headroom: 12 V output sags below 15 V input.\n"
-         "Pick an external supply of 15-16.8 V. It runs the feeder; it does not charge BT1.", 9, va="top")
+    text(d, (0, 1.6), "Setup\n"
+         "The old 12 V motor converter (U2) is gone: the driver takes 9-30 V, so it runs from the battery.\n"
+         "Firmware sets duty = wanted volts / battery volts. Use a pack with its own protection board and a cold-charge cut-off.\n"
+         "S2 and S3 open when the hatch or lid opens: K1 drops out and the motors lose power, whatever the software does.", 9, va="top")
 
 
 # ------------------------------------------------------------------ 2. controller
@@ -201,9 +207,9 @@ def controller(d):
     dot(d, (7.2, y)); d += elm.Capacitor().at((7.2, y)).to((7.2, y - 1.5)).color(NEW)
     text(d, (6.75, y - 0.75), "C3 100 nF", 8.5, NEW, "right"); gnd(d, (7.2, y - 1.5))
     # I2C + others as nets
-    for pin, name in (("GPIO2", "SDA"), ("GPIO1", "SCL"), ("GPIO39", "TOF_XSHUT"), ("GPIO42", "BEAM_OUT")):
+    for pin, name in (("GPIO2", "SDA"), ("GPIO1", "SCL"), ("GPIO39", "WATER_1W"), ("GPIO42", "BEAM_OUT")):
         net(d, p[pin], name, "left", NEW)
-    for pin, name in (("GPIO15", "ESP_IMP_FWD"), ("GPIO16", "ESP_IMP_REV"), ("GPIO7", "ESP_IMP_PWM"),
+    for pin, name in (("GPIO15", "ESP_IMP_FWD"), ("GPIO16", "TACH"), ("GPIO7", "ESP_IMP_PWM"),
                       ("GPIO6", "ESP_AUG_FWD"), ("GPIO40", "ESP_AUG_REV"), ("GPIO41", "ESP_AUG_PWM"),
                       ("GPIO38", "MOTOR_PWR_EN")):
         net(d, p[pin], name, "right", NEW)
@@ -219,12 +225,17 @@ def controller(d):
         d += elm.Resistor().at((x, 18.2)).to((x, 16.2)).color(NEW)
         text(d, (x + 0.35, 17.2), r, 8.5, NEW); net(d, (x, 16.2), n, "right", NEW)
     # ToF
-    t = block(d, 25.6, 10.6, 3.6, 3.6, "U5  VL53L1X food level", ("VIN", "GND", "SDA", "SCL", "XSHUT"), color=NEW,
-              sub="0x29, in the hopper lid behind a clear window")
+    t = block(d, 25.6, 10.6, 3.6, 3.6, "U5  lid sensors", ("VIN", "GND", "SDA", "SCL"), color=NEW,
+              sub="VL53L1X level (0x29), SHT31 humidity (0x44)")
     net(d, t["VIN"], "+3V3", "left", NEW); gnd_x = t["GND"]
     net(d, gnd_x, "GND", "left", NEW)
     net(d, t["SDA"], "SDA", "left", NEW); net(d, t["SCL"], "SCL", "left", NEW)
-    net(d, t["XSHUT"], "TOF_XSHUT", "left", NEW)
+    h = block(d, 25.6, 0.0, 3.6, 2.0, "U9  Hall sensor: impeller speed", ("+5V", "GND", "OUT"), color=NEW, sub="open drain; R8 10 k from OUT to +3V3")
+    net(d, h["+5V"], "DRV_5V", "left", NEW); net(d, h["GND"], "GND", "left", NEW); net(d, h["OUT"], "TACH", "left", NEW)
+    w = block(d, 0.3, 16.4, 3.6, 2.4, "U10  water temperature", (), ("3V3", "GND", "DATA"), color=NEW, sub="DS18B20, second one on BT1; R9 4.7 k to +3V3")
+    net(d, w["3V3"], "+3V3", "right", NEW); net(d, w["GND"], "GND", "right", NEW); net(d, w["DATA"], "WATER_1W", "right", NEW)
+    o = block(d, 0.3, 7.6, 3.6, 2.6, "U11  dissolved oxygen (option)", (), ("3V3", "GND", "SDA", "SCL"), color=NEW, sub="EZO-DO on an isolated carrier, 0x61")
+    for q, n in (("3V3", "+3V3"), ("GND", "GND"), ("SDA", "SDA"), ("SCL", "SCL")): net(d, o[q], n, "right", NEW)
     # beam
     b = block(d, 25.6, 5.2, 3.6, 2.6, "U6  IR break-beam (optional)", ("+5V", "GND", "OUT"), color=NEW,
               sub="open-collector output, at the pellet outlet")
@@ -234,16 +245,16 @@ def controller(d):
     dot(d, (24.4, yo)); d += elm.Resistor().at((24.4, yo)).to((24.4, yo - 2)).color(NEW)
     text(d, (24.8, yo - 1), "R6 10 k", 8.5, NEW); net(d, (24.4, yo - 2), "+3V3", "right", NEW)
     # table
-    rows = [("Signal", "SuperMini now", "LilyGO"), ("Impeller A / B / PA", "2 / 4 / 1", "15 / 16 / 7"),
+    rows = [("Signal", "SuperMini now", "LilyGO"), ("Impeller A / PA", "2 / 1", "15 / 7"),
             ("Auger a / b / Pa", "6 / 5 / 7", "6 / 40 / 41"), ("Button A", "8", "8"),
             ("I²C SDA / SCL", "-", "2 / 1"), ("Motor power relay", "-", "38"),
-            ("ToF shutdown / beam", "-", "39 / 42")]
+            ("Impeller speed (tach)", "-", "16"), ("Water temp / beam", "-", "39 / 42")]
     text(d, (0, 5.6), "GPIO map", 10.5)
     for i, r in enumerate(rows):
         for x, s in zip((0, 4.6, 7.8), r):
             text(d, (x, 5.0 - i * 0.48), s, 9)
-    text(d, (0, 1.3), "Do not use GPIO 3, 4, 5, 9-14, 17, 18, 21, 47: the board's modem, SD card and voltage dividers use them (LilyGO GitHub pin map).\n"
-         "LilyGO's wiki lists different modem pins (9, 10, 17, 18). This map avoids both lists. Check it against the board revision you receive.\n"
+    text(d, (0, 0.9), "Do not use GPIO 3, 4, 5, 9-14, 17, 18, 21, 47: the board's modem, SD card and voltage dividers use them (LilyGO GitHub pin map).\n"
+         "Order the board named T-SIM7670G S3, not the \"S3 Standard\": the Standard uses GPIO 2-8 and 42 for other things, so this map fails on it.\n"
          "INA226 ALERT is not connected: firmware polls the INA226 over I²C.", 9, va="top")
 
 
@@ -255,6 +266,11 @@ def motors(d):
                 ("V+", "V-", "OUT A", "OUT B", "OUT a", "OUT b"), sub="control header (left), power terminals (right)")
     for i, (src, pin) in enumerate(chans):
         y = drv[pin][1]
+        if pin == "B":   # impeller never reverses, so B is tied off
+            wire(d, (13.4, y), drv[pin], color=NEW); d += elm.Resistor().at((13.4, y)).to((13.4, y - 1.6)).color(NEW)
+            text(d, (13.8, y - 0.8), "R22 470 Ω", 8.5, NEW); gnd(d, (13.4, y - 1.6))
+            text(d, (3.2, y - 0.3), "B is held low: the impeller only turns one way.\nIts old GPIO now reads the impeller speed.", 9, NEW)
+            continue
         net(d, (3.2, y), src, "left")
         d += elm.Resistor().at((3.2, y)).to((5.6, y)).label(f"R{11+i} 220 Ω", fontsize=8.5)
         # PC817
@@ -275,7 +291,7 @@ def motors(d):
     wire(d, (17.9, 3.2), (17.9, 1.5)); gnd(d, (17.9, 1.5)); text(d, (17.6, 3.45), "- / G", 8.5)
     # supply
     yv, yg = drv["V+"][1], drv["V-"][1]
-    wire(d, drv["V+"], (25.4, yv), lw=2.6); net(d, (25.4, yv), "+12V_MOT")
+    wire(d, drv["V+"], (25.4, yv), lw=2.6); net(d, (25.4, yv), "VMOT")
     text(d, (25.6, yv - 0.55), "C1 and D3 (sheet 1) sit right at these terminals", 8)
     wire(d, drv["V-"], (23.4, yg), lw=2.6); gnd(d, (23.4, yg))
 
@@ -300,14 +316,15 @@ def motors(d):
     motor("OUT a", "OUT b", "M2\nAuger\n12 V\n27 rpm", ("C7", "C8", "C9"))
     text(d, (24.2, 2.7), "C4-C9: 100 nF, 100 V, X7R or film, NOT polarised,\nsoldered at the motor. The chassis symbol is the\n"
          "motor's metal case only. Do not join it to GND.", 9, NEW, va="top")
-    text(d, (0, 0.9), "R11-R16 and the PC817s stay as built (ESP32 HIGH = driver HIGH, OPTO_INVERTED = false).\n"
-         "R21-R26 change from 220 Ω to 470 Ω. Re-measure PWM duty at the driver afterwards.", 9, va="top")
+    text(d, (0, 0.9), "R11, R13-R16 and their PC817s stay as built (ESP32 HIGH = driver HIGH, OPTO_INVERTED = false).\n"
+         "R21-R26 change from 220 Ω to 470 Ω. Re-measure PWM duty at the driver afterwards.\n"
+         "The driver shuts off below 9 V and above 98 % duty, so stop feeding before the battery gets that low.", 9, va="top")
 
 
 if __name__ == "__main__":
-    sheets = (("HAGIS 4G  |  Sheet 1 of 3: Power  |  PROPOSED, not yet built", power),
-              ("HAGIS 4G  |  Sheet 2 of 3: Controller, 4G and sensors  |  PROPOSED, not yet built", controller),
-              ("HAGIS 4G  |  Sheet 3 of 3: Motor drive  |  PROPOSED, not yet built", motors))
+    sheets = (("HAGIS 4G  |  Sheet 1 of 3: Power  |  Rev P2, PROPOSED, not yet built", power),
+              ("HAGIS 4G  |  Sheet 2 of 3: Controller, 4G and sensors  |  Rev P2, PROPOSED, not yet built", controller),
+              ("HAGIS 4G  |  Sheet 3 of 3: Motor drive  |  Rev P2, PROPOSED, not yet built", motors))
     with PdfPages("hagis-4g-schematic.pdf") as pdf:
         for title, fn in sheets:
             fig = sheet(title, fn)

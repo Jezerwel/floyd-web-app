@@ -2,22 +2,26 @@ Refs,Qty,Value,KiCad footprint
 J1,1,ESP32 connector,IDC-Header_2x08_P2.54mm_Vertical
 J2,1,DRIVER connector,JST_XH_B8B-XH-A_1x08_P2.50mm_Vertical
 J8,1,INA226 connector,JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical
-J9,1,FOOD LEVEL connector,JST_XH_B5B-XH-A_1x05_P2.50mm_Vertical
-J10,1,SEED BEAM connector,JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical
-J11,1,BUTTON A connector,JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical
+J9,1,LID SENSORS connector,JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical
+J14,1,I2C SPARE connector,JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical
+J10,1,PELLET BEAM connector,JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical
+J12,1,TACH connector,JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical
+J13,1,WATER TEMP connector,JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical
+J11,1,BUTTON connector,JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical
 J3,1,5V IN connector,"TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal"
 J4,1,SW2 connector,"TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal"
 J5,1,5V OUT connector,"TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal"
 J6,1,VSYS IN connector,"TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal"
+J15,1,INTERLOCK connector,"TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal"
 J7,1,RELAY COIL connector,"TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal"
 C2,1,1000u 10V,CP_Radial_D10.0mm_P5.00mm
 R4 R5,2,4k7 opt,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
-R6 R3,2,10k,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+R6 R8 R3,3,10k,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
 C3,1,100n,C_Disc_D5.0mm_W2.5mm_P5.00mm
-R1,1,15R 1W,R_Axial_DIN0411_L9.9mm_D3.6mm_P15.24mm_Horizontal
+R9,1,4k7,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
 D1,1,1N4007,D_DO-41_SOD81_P10.16mm_Horizontal
 Q1,1,IRLZ44N,TO-220-3_Vertical
 R2,1,100R,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
-R11 R12 R13 R14 R15 R16,6,220R,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
-OK1 OK2 OK3 OK4 OK5 OK6,6,PC817,DIP-4_W7.62mm
+R11 R13 R14 R15 R16,5,220R,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+OK1 OK3 OK4 OK5 OK6,5,PC817,DIP-4_W7.62mm
 R21 R22 R23 R24 R25 R26,6,470R,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal

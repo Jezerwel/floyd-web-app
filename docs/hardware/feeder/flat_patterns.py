@@ -30,9 +30,9 @@ GAP = BAY * 2 * math.degrees(math.asin(184 / 241.5)) / 360
 PARTS = {
     "01-hopper-cone": ("Hopper cone, 1 off", "304 SS, 1.5 mm", [("sector", *C)]),
     "02-hopper-drum": ("Hopper drum, 1 off", "304 SS, 1.5 mm", [("rect", 0, 0, DRUM, 390)]),
-    "03-bay-shell": ("Bay shell, 1 off", "304 SS, 1.5 mm", [("rect", 0, 0, BAY, 454), ("rect", (BAY - GAP) / 2, 20, GAP, 290)]),
+    "03-bay-shell": ("Bay shell, 1 off", "304 SS, 1.5 mm", [("rect", 0, 0, BAY, 454), ("rect", (BAY - GAP) / 2, 20, GAP, 290), ("circle", BAY / 2, 316, 7)]),
     "04-bay-floor": ("Bay floor, 1 off", "304 SS, 2 mm", [("circle", 0, 0, 483), ("ellipse", OX, 0, 236, 232), ("circle", -120, -170, 20.4)]
-                     + [("circle", x, y, 5.5) for x, y in ring(8, 256, 22.5, OX)] + [("circle", x, y, 6) for x, y in ring(24, 462)]),
+                     + [("circle", x, y, 5.5) for x, y in ring(8, 256, 22.5, OX)] + [("circle", x, y, 6) for x, y in ring(24, 462)] + [("circle", x, y, 5.5) for x in (65, 177) for y in (119, -119)]),
     "05-lid-cone": ("Lid cone, 1 off", "304 SS, 1.5 mm", [("sector", *L)]),
     "06-lid-skirt": ("Lid skirt, 1 off", "304 SS, 1.5 mm", [("rect", 0, 0, SKIRT, 40)]),
     "07-outlet-flange": ("Outlet flange, 2 off", "304 SS, 3 mm", [("circle", 0, 0, 110), ("circle", 0, 0, 64)] + [("circle", x, y, 5.5) for x, y in ring(6, 92)]),
