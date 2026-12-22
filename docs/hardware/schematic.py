@@ -276,7 +276,7 @@ def motors(d):
         # PC817
         x0, x1 = 6.2, 9.0
         d += elm.Rect(corner1=(0, 0), corner2=(x1 - x0, 1.9)).at((x0, y - 1.35)).theta(0)
-        text(d, ((x0 + x1) / 2, y + 0.8), f"OK{i+1} PC817", 8.5, ha="center")
+        text(d, ((x0 + x1) / 2, y + 0.8), f"OK{i+1} PC817C", 8.5, ha="center")
         wire(d, (5.6, y), (6.9, y)); d += elm.LED().at((6.9, y)).to((6.9, y - 1.1))
         wire(d, (6.9, y - 1.1), (5.7, y - 1.1)); gnd(d, (5.7, y - 1.1))
         wire(d, (8.0, y - 0.85), (8.0, y + 0.05), lw=2.4)
@@ -316,15 +316,16 @@ def motors(d):
     motor("OUT a", "OUT b", "M2\nAuger\n12 V\n27 rpm", ("C7", "C8", "C9"))
     text(d, (24.2, 2.7), "C4-C9: 100 nF, 100 V, X7R or film, NOT polarised,\nsoldered at the motor. The chassis symbol is the\n"
          "motor's metal case only. Do not join it to GND.", 9, NEW, va="top")
-    text(d, (0, 0.9), "R11, R13-R16 and their PC817s stay as built (ESP32 HIGH = driver HIGH, OPTO_INVERTED = false).\n"
+    text(d, (0, 0.55), "R11, R13-R16 stay as built. Use grade C optocouplers (PC817C, EL817C): lower grades may not pull R21-R26 high enough.\n"
+         "Logic is unchanged (ESP32 HIGH = driver HIGH, OPTO_INVERTED = false).\n"
          "R21-R26 change from 220 Ω to 470 Ω. Re-measure PWM duty at the driver afterwards.\n"
          "The driver shuts off below 9 V and above 98 % duty, so stop feeding before the battery gets that low.", 9, va="top")
 
 
 if __name__ == "__main__":
-    sheets = (("HAGIS 4G  |  Sheet 1 of 3: Power  |  Rev P2, PROPOSED, not yet built", power),
-              ("HAGIS 4G  |  Sheet 2 of 3: Controller, 4G and sensors  |  Rev P2, PROPOSED, not yet built", controller),
-              ("HAGIS 4G  |  Sheet 3 of 3: Motor drive  |  Rev P2, PROPOSED, not yet built", motors))
+    sheets = (("HAGIS 4G  |  Sheet 1 of 3: Power  |  Rev P3, PROPOSED, not yet built", power),
+              ("HAGIS 4G  |  Sheet 2 of 3: Controller, 4G and sensors  |  Rev P3, PROPOSED, not yet built", controller),
+              ("HAGIS 4G  |  Sheet 3 of 3: Motor drive  |  Rev P3, PROPOSED, not yet built", motors))
     with PdfPages("hagis-4g-schematic.pdf") as pdf:
         for title, fn in sheets:
             fig = sheet(title, fn)

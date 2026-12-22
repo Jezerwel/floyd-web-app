@@ -1,0 +1,6 @@
+HAGIS interface board rev C, checked with KiCad 10.0.9
+PASS  Electrical rules on the schematic: 0 problems
+PASS  Schematic against the design data, 129 pins: 0 problems
+PASS  Board rules, ground pour refilled: 0 problems
+PASS  Unconnected pads: 0 problems
+PASS  Board against the schematic: 0 problems

@@ -10,7 +10,7 @@ fig, ax = plt.subplots(figsize=(16.5, 11.7))
 ax.set_aspect("equal"); ax.axis("off")
 ax.set_xlim(-42, 372); ax.set_ylim(-60, 242)
 fig.subplots_adjust(0.01, 0.01, 0.99, 0.95)
-fig.suptitle("HAGIS 4G setup  |  Enclosure layout, to scale, inside about 270 x 215 x 90 mm  |  Rev P2, PROPOSED", fontsize=14, y=0.98)
+fig.suptitle("HAGIS 4G setup  |  Enclosure layout, to scale, inside about 270 x 215 x 90 mm  |  Rev P3, PROPOSED", fontsize=14, y=0.98)
 ax.add_patch(FancyBboxPatch((0, 0), 270, 215, boxstyle="round,pad=0,rounding_size=6", fc="#fafafa", ec=BLK, lw=2))
 
 
@@ -36,7 +36,7 @@ box(202, 30, 50, 18, "R7  0.1 Ω, 10 W", size=8)
 box(202, 104, 60, 54, "U7 driver\nHC-160A S2\n(existing)\nC1 + D3 on its\npower terminals", OLD, 8)
 box(160, 66, 28, 26, "U3 5 V\nbuck", size=8)
 box(20, 98, 33, 111, "U4\nLilyGO\n4G board\n\nUSB port\nreachable\n\n18650\nholder\nempty")
-box(74, 108, 112, 96, "HAGIS interface board rev B, 112 x 96 mm\n\nleft edge: 16-way cable to U4\nright edge: driver signals\ntop edge: sensors and Button A\nbottom edge: 5 V, SW2, interlock, relay")
+box(74, 108, 112, 96, "HAGIS interface board rev C, 112 x 96 mm\n\nleft edge: 16-way cable to U4\nright edge: driver signals\ntop edge: sensors and Button A\nbottom edge: 5 V, SW2, interlock, relay")
 box(118, 80, 32, 11, "F3  3 A", size=8)
 # panel parts
 for x, w, t in ((96, 30, "SW1\nBATT-OFF-EXT"), (134, 26, "J1 XT60"), (184, 24, "F2\n15 A"), (222, 24, "vent"), (54, 28, "SW2\n5 V")):
@@ -94,7 +94,7 @@ ax.text(-38, -44, "Sizes of the relay, driver and fuse holders are estimates. La
         "Fit the plate before the switches: they block its way in.", fontsize=9)
 
 fig2 = plt.figure(figsize=(16.5, 11.7))
-fig2.suptitle("HAGIS 4G setup  |  First power-up  |  Rev P2", fontsize=14, y=0.97)
+fig2.suptitle("HAGIS 4G setup  |  First power-up  |  Rev P3", fontsize=14, y=0.97)
 steps = """BEFORE POWER
  1.  Battery out, SW1 OFF, SW2 open. Use a meter to confirm no short from VSYS, VMOT and +5 V to GND.
  2.  Check SW1: the common pin is the output. In every position, neither source may connect to GND or to the other source.
@@ -103,7 +103,7 @@ steps = """BEFORE POWER
 
 LOGIC SUPPLY  (bench supply on J1: 13 V, limit 1 A; motors and 4G board disconnected)
  5.  SW1 to EXT. U3 must give 5.1-5.2 V at 5V IN. Close SW2 and check 5V OUT.
- 6.  Hold S2 and S3 closed. K1 must stay open. Touch RELAY_EN (cable pin 15) to +3.3 V: K1 clicks and closes.
+ 6.  Hold S2 and S3 closed. K1 must stay open. Join test pads EN and 3V3 on the interface board: K1 clicks and closes.
  7.  With K1 closed, release S2, then S3, one at a time. Each one alone must drop K1 and remove VMOT.
 
 CONTROLLER

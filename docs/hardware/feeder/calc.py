@@ -82,6 +82,37 @@ def tipping(feed_kg):
     return math.sqrt((EMPTY_KG + feed_kg) * G * BASE_HALF / moment)
 
 
+def heat(paint, high, wind=1.0):
+    """Hottest battery temperature on a clear day whose air peaks at `high` deg C. Three lumps: bay steel, box and air, battery.
+    ASSUMED: absorptivity and emissivity below, 2 W of electronics, no shade, no rain."""
+    absorb, emit = {"bare steel": (0.45, 0.25), "white paint": (0.30, 0.90)}[paint]
+    dia, tall = 0.483, 0.454
+    area = math.pi * dia * tall
+    ts = tb = tc = high - 6.0
+    top = -99.0
+    for i in range(4 * 2880):                       # four days in 30 s steps; the last one counts
+        h = (i / 120) % 24
+        sun = max(0.0, math.sin(math.pi * (h - 6) / 12))
+        air = high - 6 + 6 * math.cos(2 * math.pi * (h - 15) / 24)
+        gain = absorb * 1000 * sun * (0.6 * dia * tall + 0.15 * area)
+        loss = area * ((2.8 + 3 * wind) * (ts - air) + emit * 5.67e-8 * ((ts + 273.15)**4 - (air + 273.15)**4))
+        q_in, q_bat = 6 * area * (tb - ts), 0.8 * (tc - tb)
+        ts, tb, tc = ts + 30 * (gain - loss + q_in) / 4150, tb + 30 * (2 + q_bat - q_in) / 2000, tc - 30 * q_bat / 2500
+        if i >= 3 * 2880: top = max(top, tc)
+    return top
+
+
+def swing(fn, **inputs):
+    """Change one module input at a time. Returns [(name, low result, high result)], widest first."""
+    g, out = globals(), []
+    for name, (lo, hi) in inputs.items():
+        keep, res = g[name], []
+        for v in (lo, hi):
+            g[name] = v; res.append(fn())
+        g[name] = keep; out.append((name, *res))
+    return sorted(out, key=lambda r: -abs(r[2] - r[1]))
+
+
 if __name__ == "__main__":
     d, c, use, wall = hopper()
     print(f"Hopper: drum {d:.0f} L + cone {c:.0f} L, usable {use:.0f} L; wall {wall:.1f} deg from level")
@@ -95,3 +126,4 @@ if __name__ == "__main__":
     for on in (True, False): print("Battery", "4G always on" if on else "sleeping, 20 s check every 15 min", "feed %.2f Wh/d, idle %.2f Wh/d, %.1f days" % battery(on))
     print(f"Solar: {solar():.0f} Wh/d from {PANEL_W} W")
     for kg in (0, 57): print(f"Tips at {tipping(kg):.0f} m/s ({tipping(kg)*3.6:.0f} km/h) with {kg} kg feed")
+    for p in ("bare steel", "white paint"): print(f"Battery on a clear 35 C day, {p}: {heat(p, 35):.0f} C")

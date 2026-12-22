@@ -1,7 +1,7 @@
 """Builds the HAGIS interface board (placement, routing, ground pour, rule check).
 
 Needs KiCad 7 with its Python module:  /usr/bin/python3 build_board.py
-The netlist below matches docs/hardware/hagis-4g-schematic.pdf.
+Parts and nets come from board_data.py. Run build_schematic.py first, then check.py (needs KiCad 9 or later).
 """
 import csv
 import heapq
@@ -14,71 +14,14 @@ import sys
 import numpy as np
 import pcbnew as k
 
+from board_data import DATE, H, PARTS, PIN_LABELS, REV, W, WIDTH, mpn, uid
+
 LIB = "/usr/share/kicad/footprints/"
 os.environ["KICAD7_FOOTPRINT_DIR"] = LIB.rstrip("/")
-W, H = 112.0, 96.0
 OX, OY = 50.0, 50.0  # board origin on the KiCad page
 G = 0.25             # routing grid, mm
 CLEAR = 0.3
 VIA_D, VIA_DRILL = 0.9, 0.45
-
-R_S = ("Resistor_THT", "R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal")
-OPTO = ("Package_DIP", "DIP-4_W7.62mm")
-TERM = ("TerminalBlock_Phoenix", "TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal")
-
-
-def xh(n):
-    return "Connector_JST", f"JST_XH_B{n}B-XH-A_1x{n:02d}_P2.50mm_Vertical"
-
-
-# ref: (footprint, value, x, y, rotation, nets by pad number)
-PARTS = {
-    "J1": (("Connector_IDC", "IDC-Header_2x08_P2.54mm_Vertical"), "ESP32", 9, 38, 0,
-           ["+3V3", "GND", "SDA", "SCL", "BTN", "WATER", "BEAM", "GND",
-            "IMP_FWD", "TACH", "IMP_PWM", "AUG_FWD", "AUG_REV", "AUG_PWM", "RELAY_EN", "GND"]),
-    "J2": (xh(8), "DRIVER", 105, 33, 270, ["DRV_5V", "GND", "A", "B", "PA", "a", "b", "Pa"]),
-    "J8": (xh(4), "INA226", 12, 8, 0, ["+3V3", "GND", "SDA", "SCL"]),
-    "J9": (xh(4), "LID SENSORS", 28, 8, 0, ["+3V3", "GND", "SDA", "SCL"]),
-    "J14": (xh(4), "I2C SPARE", 44, 8, 0, ["+3V3", "GND", "SDA", "SCL"]),
-    "J10": (xh(3), "PELLET BEAM", 60, 8, 0, ["DRV_5V", "GND", "BEAM"]),
-    "J12": (xh(3), "TACH", 74, 8, 0, ["DRV_5V", "GND", "TACH"]),
-    "J13": (xh(3), "WATER TEMP", 86, 8, 0, ["+3V3", "GND", "WATER"]),
-    "J11": (xh(2), "BUTTON", 99, 8, 0, ["BTN", "GND"]),
-    "J3": (TERM, "5V IN", 11, 90, 0, ["+5V_RAW", "GND"]),
-    "J4": (TERM, "SW2", 28, 90, 0, ["+5V_RAW", "+5V_SYS"]),
-    "J5": (TERM, "5V OUT", 45, 90, 0, ["+5V_SYS", "GND"]),
-    "J6": (TERM, "VSYS IN", 65, 90, 0, ["VSYS_F", "GND"]),
-    "J15": (TERM, "INTERLOCK", 78, 90, 0, ["VSYS_F", "COIL_P"]),
-    "J7": (TERM, "RELAY COIL", 91, 90, 0, ["COIL_P", "COIL_N"]),
-    "C2": (("Capacitor_THT", "CP_Radial_D10.0mm_P5.00mm"), "1000u 10V", 13, 71, 0, ["+5V_RAW", "GND"]),
-    "R4": (R_S, "4k7 opt", 24, 18.8, 0, ["+3V3", "SDA"]),
-    "R5": (R_S, "4k7 opt", 24, 22.6, 0, ["+3V3", "SCL"]),
-    "R6": (R_S, "10k", 40, 18.8, 0, ["+3V3", "BEAM"]),
-    "C3": (("Capacitor_THT", "C_Disc_D5.0mm_W2.5mm_P5.00mm"), "100n", 97, 19, 0, ["BTN", "GND"]),
-    "R8": (R_S, "10k", 60, 18.8, 0, ["+3V3", "TACH"]),
-    "R9": (R_S, "4k7", 80, 18.8, 0, ["+3V3", "WATER"]),
-    "D1": (("Diode_THT", "D_DO-41_SOD81_P10.16mm_Horizontal"), "1N4007", 91, 75, 0, ["COIL_P", "COIL_N"]),
-    "Q1": (("Package_TO_SOT_THT", "TO-220-3_Vertical"), "IRLZ44N", 52, 76, 0, ["GATE", "COIL_N", "GND"]),
-    "R2": (R_S, "100R", 32, 71, 0, ["RELAY_EN", "GATE"]),
-    "R3": (R_S, "10k", 32, 76, 0, ["GATE", "GND"]),
-}
-CH = [("IMP_FWD", "A"), ("IMP_REV", "B"), ("IMP_PWM", "PA"), ("AUG_FWD", "a"), ("AUG_REV", "b"), ("AUG_PWM", "Pa")]
-for i, (src, out) in enumerate(CH):
-    y = 26 + i * 7.6
-    if out == "B":   # impeller never reverses: hold B low, no optocoupler
-        PARTS["R22"] = (R_S, "470R", 74, y + 2.54, 0, [out, "GND"])
-        continue
-    PARTS[f"R{11+i}"] = (R_S, "220R", 36, y, 0, [src, f"LED{i+1}"])
-    PARTS[f"OK{i+1}"] = (OPTO, "PC817", 54, y, 0, [f"LED{i+1}", "GND", out, "DRV_5V"])
-    PARTS[f"R{21+i}"] = (R_S, "470R", 74, y + 2.54, 0, [out, "GND"])
-
-WIDTH = {"+5V_RAW": 2.5, "+5V_SYS": 2.5, "VSYS_F": 1.2, "COIL_P": 1.2, "COIL_N": 1.2, "DRV_5V": 0.8, "+3V3": 0.6}
-PIN_LABELS = {
-    "J2": ["+5V", "GND", "A", "B", "PA", "a", "b", "Pa"], "J8": ["3V3", "GND", "SDA", "SCL"],
-    "J9": ["3V3", "GND", "SDA", "SCL"], "J14": ["3V3", "GND", "SDA", "SCL"], "J10": ["+5V", "GND", "OUT"],
-    "J12": ["+5V", "GND", "OUT"], "J13": ["3V3", "GND", "DATA"], "J15": ["SW", "SW"], "J11": ["BTN", "GND"],
-    "J3": ["+5V", "GND"], "J4": ["SW", "SW"], "J5": ["+5V", "GND"], "J6": ["VSYS", "GND"], "J7": ["+", "-"],
-}
 
 mm = k.FromMM
 board = k.NewBoard("hagis-interface.kicad_pcb")
@@ -123,6 +66,9 @@ for ref, ((lib, name), value, x, y, rot, pin_nets) in PARTS.items():
     f.SetValue(value)
     f.SetPosition(pt(x, y))
     f.SetOrientationDegrees(rot)
+    f.SetPath(k.KIID_PATH("/" + uid(ref)))
+    if mpn(ref):
+        f.SetProperty("MPN", mpn(ref))
     board.Add(f)
     f.Reference().SetTextSize(k.VECTOR2I(mm(0.9), mm(0.9)))
     f.Reference().SetTextThickness(mm(0.15))
@@ -147,12 +93,14 @@ for ref, ((lib, name), value, x, y, rot, pin_nets) in PARTS.items():
     if ref in PIN_LABELS and ref != "J2":
         xs = [p[1] for p in pads[-len(pin_nets):]]
         silk(sum(xs) / len(xs), y - (9.0 if y > 50 else 4.7), value, 1.1 if y > 50 else 1.0)
-    if ref.startswith("J"):
+    if ref.startswith("TP"):
+        silk(x, y + 2.6, value, 1.0)
+    if ref.startswith(("J", "TP")):
         f.Reference().SetVisible(False)
 silk(101, 28, "TO DRIVER", 1.1)
 silk(11, 30.8, "TO ESP32", 1.1)
 silk(91, 48, "FeedFrendz HAGIS", 1.6, 90)
-silk(93.8, 48, "interface board rev B", 1.1, 90)
+silk(93.8, 48, f"interface board rev {REV}", 1.1, 90)
 silk(96, 48, "bench-test before use", 0.9, 90)
 for x, y in ((4, 4), (W - 4, 4), (4, H - 4), (W - 4, H - 4)):
     f = k.FootprintLoad(LIB + "MountingHole.pretty", "MountingHole_3.2mm_M3")
@@ -160,6 +108,7 @@ for x, y in ((4, 4), (W - 4, 4), (4, H - 4), (W - 4, H - 4)):
     f.SetPosition(pt(x, y))
     f.Reference().SetVisible(False)
     f.Value().SetVisible(False)
+    f.SetAttributes(k.FP_BOARD_ONLY | k.FP_EXCLUDE_FROM_BOM | k.FP_EXCLUDE_FROM_POS_FILES)
     f.SetLocalClearance(mm(0.6))
     board.Add(f)
     pads.append(("", x, y, 3.2, 3.2))
@@ -245,13 +194,22 @@ def route(name, sources, target, w):
 
 
 def commit(name, path, w):
-    """Store the path, pulled straight wherever the direct line is also clear."""
+    """Store the path with straight and 45 degree tracks only, taking the longest clear one-corner step each time."""
     block = blocked(name, w / 2)
 
-    def clear(a, b):
-        n = 2 * max(abs(a[0] - b[0]), abs(a[1] - b[1]), 1)
-        return not any(block[a[2]][round(a[0] + (b[0] - a[0]) * t / n), round(a[1] + (b[1] - a[1]) * t / n)]
-                       for t in range(n + 1))
+    def clear(a, b, layer):
+        n = max(abs(a[0] - b[0]), abs(a[1] - b[1]))
+        dx, dy = np.sign(b[0] - a[0]), np.sign(b[1] - a[1])
+        return not any(block[layer][a[0] + dx * t, a[1] + dy * t] for t in range(n + 1))
+
+    def corner(a, b):
+        """Corner points that join a to b with one 45 degree and one straight piece, if both are clear."""
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        d = min(abs(dx), abs(dy))
+        sx, sy = int(np.sign(dx)), int(np.sign(dy))
+        for c in ((a[0] + sx * d, a[1] + sy * d), (b[0] - sx * d, b[1] - sy * d)):
+            if clear(a, c, a[2]) and clear(c, b, a[2]):
+                return [c, b[:2]]
 
     i = 0
     while i < len(path) - 1:
@@ -263,10 +221,13 @@ def commit(name, path, w):
         end = i + 1
         while end + 1 < len(path) and path[end + 1][2] == a[2]:
             end += 1
-        while end > i + 1 and not clear(a, path[end]):
+        while end > i + 1 and not corner(a, path[end]):
             end -= 1
-        b = path[end]
-        segs.append((name, a[2], a[0] * G, a[1] * G, b[0] * G, b[1] * G, w))
+        p = a[:2]
+        for c in corner(a, path[end]) or [path[end][:2]]:
+            if c != p:
+                segs.append((name, a[2], p[0] * G, p[1] * G, c[0] * G, c[1] * G, w))
+            p = c
         i = end
 
 
@@ -313,6 +274,16 @@ for attempt in range(25):
 else:
     sys.exit("routing failed")
 
+# ground vias about 6.5 mm apart, wherever both layers are free, so no piece of the ground pour is left on its own
+free = blocked("GND", VIA_D / 2 + 0.15)
+near_gnd = [p[1:3] for p in pads if p[0] == "GND"]
+for gx in np.arange(4, W, 4):
+    for gy in np.arange(4, H, 4):
+        i, j = round(gx / G), round(gy / G)
+        if not (free[0][i, j] or free[1][i, j]) and all(math.dist((gx, gy), q) > 6.5 for q in near_gnd):
+            segs.append(("GND", 2, float(gx), float(gy), float(gx), float(gy), VIA_D))
+            near_gnd.append((gx, gy))
+
 for name, l, x1, y1, x2, y2, w in segs:
     if l == 2:
         v = k.PCB_VIA(board)
@@ -339,18 +310,21 @@ for layer in (k.F_Cu, k.B_Cu):
     board.Add(z)
 board.BuildConnectivity()
 k.ZONE_FILLER(board).Fill(board.Zones())
+tb = board.GetTitleBlock()
+tb.SetTitle("HAGIS interface board"); tb.SetRevision(REV); tb.SetDate(DATE)
 board.Save("hagis-interface.kicad_pcb")
-k.WriteDRCReport(board, "drc-report.txt", k.EDA_UNITS_MILLIMETRES, True)
-print("vias:", sum(s[1] == 2 for s in segs), "nets:", len(nets))
+print("signal vias:", sum(s[1] == 2 and s[0] != "GND" for s in segs), "ground vias:", sum(s[1] == 2 and s[0] == "GND" for s in segs), "nets:", len(nets))
 
 rows = {}
 for ref, ((lib, name), value, *_ ) in PARTS.items():
+    if ref.startswith("TP"):
+        continue  # bare pads, nothing to buy
     rows.setdefault((value if not ref.startswith("J") else f"{value} connector", name), []).append(ref)
 with open("bom.csv", "w", newline="") as f:
     out = csv.writer(f)
-    out.writerow(["Refs", "Qty", "Value", "KiCad footprint"])
+    out.writerow(["Refs", "Qty", "Value", "Part number", "KiCad footprint"])
     for (value, name), refs in rows.items():
-        out.writerow([" ".join(refs), len(refs), value, name])
+        out.writerow([" ".join(refs), len(refs), value, mpn(refs[0]), name])
 
 layers = "F.Cu,B.Cu,F.Mask,B.Mask,F.Silkscreen,B.Silkscreen,Edge.Cuts"
 os.makedirs("gerbers", exist_ok=True)

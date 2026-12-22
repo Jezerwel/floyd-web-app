@@ -1,4 +1,4 @@
-# HAGIS interface board, rev B
+# HAGIS interface board, rev C
 
 Carries five PC817 channels, the relay driver, the 5 V distribution and the sensor connectors.
 112 x 96 mm, two layers, through-hole parts only. **Proposed design: never manufactured or bench-tested.**
@@ -8,12 +8,23 @@ Motor current does not pass through this board. See `../hagis-4g-schematic.pdf` 
 
 ## Files
 
-- `hagis-interface.kicad_pcb`: the board, opens in KiCad 7 or later
+- `hagis-interface.kicad_sch`, `.kicad_pcb`: schematic and board, open in KiCad 7 or later
+- `hagis-interface-schematic.pdf`, `preview-top.png`, `preview-bottom.png` (seen from below): pictures of both
 - `hagis-interface-gerbers.zip`: manufacturing files
 - `bom.csv`: parts on the board
-- `drc-report.txt`: KiCad rule check
-- `build_board.py`: rebuilds all of the above (`/usr/bin/python3 build_board.py`, needs KiCad 7).
-  It overwrites manual edits made in KiCad. The netlist lives in this script; there is no KiCad schematic.
+- `checks.txt`: results of the last check
+- `board_data.py`: the one list of parts, positions and nets. Change the design here.
+
+Rebuild after a change. This overwrites manual edits made in KiCad:
+
+```
+python3 build_schematic.py
+/usr/bin/python3 build_board.py                 # needs KiCad 7
+KICAD_CLI=/path/to/kicad-cli python3 check.py   # needs KiCad 9 or later
+```
+
+`check.py` tests the schematic's electrical rules, the schematic against `board_data.py`, the board rules, and the board
+against the schematic. The steps follow [kicad-pcb-workflow](https://github.com/hminhphi/kicad-pcb-workflow) (MIT).
 
 ## J1, 16-way cable to the ESP32
 
@@ -30,6 +41,16 @@ Break the ESP32 end out into single wires: it does not plug straight into the Li
 | 11 | Impeller PA | GPIO7 | 12 | Auger a | GPIO6 |
 | 13 | Auger b | GPIO40 | 14 | Auger Pa | GPIO41 |
 | 15 | Relay enable | GPIO38 | 16 | GND | GND |
+
+## Changed from rev B
+
+- A KiCad schematic now exists, and the board is checked against it. The circuit is the same.
+- Test pads GND, 5V, 3V3, VSYS and EN.
+- The top edge order is now INA226, LID SENSORS, I2C SPARE, BUTTON, WATER TEMP, PELLET BEAM, TACH. Check labels if you made cables for rev B.
+- Tracks run straight or at 45 degrees. Vias join the ground copper on both sides.
+- OK1 and OK3-OK6 must be grade C (PC817C or EL817C). Lower grades may not drive the 470 ohm resistors.
+
+A computed check at 3 A gave at most 2.7 A per mm of width and about 10 mV lost in the 5 V tracks (35 um copper). Not measured.
 
 ## Changed from rev A
 
