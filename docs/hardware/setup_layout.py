@@ -8,7 +8,7 @@ from matplotlib.patches import FancyBboxPatch, Rectangle
 RED, BLK, ORG, BLU, GRN = "#c62828", "#222222", "#e07b00", "#1565c0", "#2e7d32"
 fig, ax = plt.subplots(figsize=(16.5, 11.7))
 ax.set_aspect("equal"); ax.axis("off")
-ax.set_xlim(-42, 372); ax.set_ylim(-52, 242)
+ax.set_xlim(-42, 372); ax.set_ylim(-60, 242)
 fig.subplots_adjust(0.01, 0.01, 0.99, 0.95)
 fig.suptitle("HAGIS 4G setup  |  Enclosure layout, to scale, inside about 270 x 215 x 90 mm  |  PROPOSED", fontsize=14, y=0.98)
 ax.add_patch(FancyBboxPatch((0, 0), 270, 215, boxstyle="round,pad=0,rounding_size=6", fc="#fafafa", ec=BLK, lw=2))
@@ -28,35 +28,36 @@ def wire(pts, color, lw, n=None, at=0):
 
 
 OLD = "#eeeeee"
-box(8, 10, 78, 76, "BT1\n4S 18650 pack\n(existing)", OLD)
+box(8, 19, 78, 76, "BT1\n4S 18650 pack\n(existing)", OLD)
 box(94, 26, 14, 46, "F1\n20 A", size=8)
 box(118, 30, 32, 20, "RS1 shunt\n+ INA226", size=8)
 box(118, 62, 32, 12, "star GND", "#cfcfcf", 8)
 box(160, 24, 30, 30, "K1\nrelay")
-box(202, 14, 60, 53, "U2 motor buck\nSZBK07\n(existing)\nheatsinks live:\n10 mm air gap", OLD, 8)
+box(202, 19, 60, 53, "U2 motor buck\nSZBK07\n(existing)\nheatsinks live:\n10 mm air gap", OLD, 8)
 box(202, 104, 60, 54, "U7 driver\nHC-160A S2\n(existing)\nC1 + D3 on its\npower terminals", OLD, 8)
 box(160, 66, 28, 26, "U3 5 V\nbuck", size=8)
 box(20, 98, 33, 111, "U4\nLilyGO\n4G board\n\nUSB port\nreachable\n\n18650\nholder\nempty")
 box(74, 108, 112, 96, "HAGIS interface board, 112 x 96 mm\n\nleft edge: 16-way cable to U4\nright edge: driver signals\ntop edge: sensors and Button A\nbottom edge: 5 V, SW2, relay")
 box(118, 80, 32, 11, "F3  3 A", size=8)
 # panel parts
-for x, w, t in ((96, 30, "SW1\nBATT-OFF-EXT"), (134, 26, "J1 XT60\n+ F2 15 A"), (54, 28, "SW2\n5 V")):
+for x, w, t in ((96, 30, "SW1\nBATT-OFF-EXT"), (134, 26, "J1 XT60"), (184, 24, "F2\n15 A"), (222, 24, "vent"), (54, 28, "SW2\n5 V")):
     box(x, -20, w, 16, t, "#fff3e0", 8)
 box(-38, 172, 30, 16, "LTE antenna", "#fff3e0", 8)
 for y, t in ((140, "M1 impeller"), (118, "M2 auger")):
     box(282, y - 7, 34, 14, t, OLD, 8)
-box(80, 222, 100, 12, "cable glands: food level, seed beam, Button A", "#fff3e0", 8)
+box(282, 152, 54, 24, "cable glands:\nfood level,\nseed beam,\nButton A", "#fff3e0", 8)
 # wiring
 wire([(86, 60), (94, 60)], RED, 4)
 wire([(101, 26), (101, -4)], RED, 4, 1)
-wire([(147, -4), (147, 6), (124, 6), (124, -4)], RED, 3, 2, 1)
+wire([(147, -4), (147, 9), (196, 9), (196, -4)], RED, 3)
+wire([(190, -4), (190, 5), (124, 5), (124, -4)], RED, 3, 2, 1)
 wire([(114, -4), (114, 40), (118, 40)], RED, 4, 3)
 wire([(150, 40), (160, 40)], RED, 4, 4)
 wire([(190, 40), (202, 40)], RED, 4, 5)
-wire([(236, 67), (236, 104)], RED, 4, 6)
-wire([(246, 67), (246, 104)], BLK, 4, 6)
+wire([(236, 72), (236, 104)], RED, 4, 6)
+wire([(246, 72), (246, 104)], BLK, 4, 6)
 wire([(86, 80), (112, 80), (112, 68), (118, 68)], BLK, 4, 7)
-wire([(150, 66), (156, 66), (156, 18), (202, 18)], BLK, 4, 8, 2)
+wire([(150, 66), (156, 66), (156, 21), (202, 21)], BLK, 4, 8, 2)
 wire([(153, 40), (153, 85), (150, 85)], RED, 1.8)
 wire([(150, 88), (174, 88), (174, 92), (174, 98), (142, 98), (142, 108)], ORG, 1.8, 9, 3)
 wire([(166, 92), (166, 102), (85, 102), (85, 108)], RED, 1.8, 10, 1)
@@ -67,7 +68,7 @@ wire([(74, 165), (53, 165)], BLU, 5, 14)
 wire([(186, 150), (202, 150)], BLU, 4, 15)
 wire([(262, 140), (282, 140)], RED, 3, 16)
 wire([(262, 118), (282, 118)], RED, 2.4, 17)
-wire([(130, 204), (130, 222)], GRN, 3, 18)
+wire([(150, 204), (150, 209), (194, 209), (194, 168), (282, 168)], GRN, 3, 18, 3)
 wire([(110, 204), (110, 212), (62, 212), (62, 58), (62, 92), (134, 92), (134, 50)], GRN, 1.3)
 wire([(20, 180), (-8, 180)], GRN, 2)
 rows = [("#", "Wire", "Size"), ("1", "Battery + > F1 > SW1", "12 AWG"), ("2", "J1 + > F2 > SW1", "14 AWG"),
@@ -79,16 +80,17 @@ rows = [("#", "Wire", "Size"), ("1", "Battery + > F1 > SW1", "12 AWG"), ("2", "J
         ("13", "RELAY COIL > K1 coil", "22 AWG"), ("14", "16-way signal cable, under 20 cm", "ribbon"),
         ("15", "Driver signals, 8 wires", "24 AWG"), ("16", "U7 A, B > M1", "14 AWG"),
         ("17", "U7 a, b > M2", "16 AWG"), ("18", "Sensors, button", "24 AWG")]
-ax.text(282, 212, "Wires", fontsize=11, weight="bold")
+ax.text(282, 234, "Wires", fontsize=11, weight="bold")
 for i, r in enumerate(rows[1:]):
     # skip the band used by the motor boxes
-    y = 204 - i * 6.6 if i < 7 else 104 - (i - 7) * 6.6
+    y = 226 - i * 6.6 if i < 7 else 104 - (i - 7) * 6.6
     ax.text(282, y, r[0], fontsize=8.5, weight="bold"); ax.text(290, y, r[1], fontsize=8.5); ax.text(350, y, r[2], fontsize=8.5)
 ax.text(-38, -28, "Grey: parts you have.  Blue: new parts inside.  Orange: mounted through the enclosure wall.  Green lines: sensors and antenna.  "
         "Thin GND returns are not drawn; each goes to the star GND point.", fontsize=9)
 ax.text(-38, -36, "Keep the 4G board, its antenna cable and the ribbon away from the motor wiring.  Use an outdoor-rated plastic enclosure "
         "(metal blocks the antenna) and leave a drip loop in every cable.", fontsize=9)
-ax.text(-38, -44, "Sizes of the relay, driver, fuse holders and battery holder are estimates. Lay your real parts out before drilling.", fontsize=9)
+ax.text(-38, -44, "Sizes of the relay, driver, fuse holders and battery holder are estimates. Lay your real parts out before drilling.  "
+        "Fit the plate before the switches: they block its way in.", fontsize=9)
 
 fig2 = plt.figure(figsize=(16.5, 11.7))
 fig2.suptitle("HAGIS 4G setup  |  First power-up", fontsize=14, y=0.97)
