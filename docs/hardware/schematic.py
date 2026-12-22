@@ -210,7 +210,7 @@ def controller(d):
     # antenna + SIM
     wire(d, (17, 6.2), (17, 5.2), (19, 5.2), color=NEW)
     d += elm.Antenna().at((19, 5.2)).color(NEW)
-    text(d, (15.6, 4.5), "LTE antenna, outside any metal case\nNano SIM with a data plan", 9, NEW)
+    text(d, (15.6, 4.5), "LTE antenna, outside the steel bay\nNano SIM with a data plan", 9, NEW)
     # I2C pull-ups
     text(d, (24.2, 19.3), "I²C pull-ups", 10, NEW)
     text(d, (24.2, 18.85), "skip if the sensor modules already have them", 8, NEW)
@@ -227,7 +227,7 @@ def controller(d):
     net(d, t["XSHUT"], "TOF_XSHUT", "left", NEW)
     # beam
     b = block(d, 25.6, 5.2, 3.6, 2.6, "U6  IR break-beam (optional)", ("+5V", "GND", "OUT"), color=NEW,
-              sub="open-collector output, at the seed outlet")
+              sub="open-collector output, at the pellet outlet")
     net(d, b["+5V"], "DRV_5V", "left", NEW); net(d, b["GND"], "GND", "left", NEW)
     yo = b["OUT"][1]
     wire(d, b["OUT"], (23.4, yo), color=NEW); net(d, (23.4, yo), "BEAM_OUT", "left", NEW)

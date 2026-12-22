@@ -45,7 +45,7 @@ for x, w, t in ((96, 30, "SW1\nBATT-OFF-EXT"), (134, 26, "J1 XT60"), (184, 24, "
 box(-38, 172, 30, 16, "LTE antenna", "#fff3e0", 8)
 for y, t in ((140, "M1 impeller"), (118, "M2 auger")):
     box(282, y - 7, 34, 14, t, OLD, 8)
-box(282, 152, 54, 24, "cable glands:\nfood level,\nseed beam,\nButton A", "#fff3e0", 8)
+box(282, 152, 54, 24, "cable glands:\nfood level,\npellet beam,\nButton A", "#fff3e0", 8)
 # wiring
 wire([(86, 60), (94, 60)], RED, 4)
 wire([(101, 26), (101, -4)], RED, 4, 1)

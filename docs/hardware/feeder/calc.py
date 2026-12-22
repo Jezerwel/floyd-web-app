@@ -1,0 +1,89 @@
+"""Engineering estimates for the HAGIS pond feeder. Run: python3 calc.py
+Everything here is a calculation, not a test. Inputs marked ASSUMED need measuring on the real feeder."""
+import math
+
+G = 9.81
+# --- geometry, from the 3D model (mm -> m)
+DRUM_R, DRUM_H, CONE_H, OUT_R = 0.3095, 0.390, 0.295, 0.032
+AUGER_D, CORE_D, PITCH = 0.062, 0.016, 0.050
+ROTOR_R, INLET_R, TILT, SPOUT_Z = 0.100, 0.055, 12, 0.351
+BASE_HALF, EMPTY_KG = 0.3925, 73.0          # weight from the 3D model
+# --- feed (published range 0.23-0.71 kg/L, repose 27-38 deg)
+BULK = {"light": 0.30, "typical": 0.45, "dense": 0.60}
+# --- firmware (HAGIS.ino)
+AUGER_RPM_FREE, AUGER_DUTY = 27, 0.49
+PRE_S, FEED_S, POST_S, FEED_MAX_S = 2.5, 5.0, 0.5, 60
+# --- ASSUMED
+FILL = 0.70          # how full the auger runs
+MU = 0.30            # pellet on blade friction
+CD, PELLET_RHO = 0.8, 650
+BATT_WH, BATT_USE = 4 * 3.6 * 2.6, 0.80
+IMP_W, AUG_W = 60, 19.2
+
+
+def hopper():
+    drum = math.pi * DRUM_R**2 * DRUM_H * 1000
+    cone = math.pi * CONE_H / 3 * (DRUM_R**2 + DRUM_R * OUT_R + OUT_R**2) * 1000
+    wall = math.degrees(math.atan(CONE_H / (DRUM_R - OUT_R)))
+    return drum, cone, 0.85 * (drum + cone), wall
+
+
+def auger():
+    per_rev = math.pi / 4 * (AUGER_D**2 - CORE_D**2) * PITCH * 1000 * FILL   # litres
+    return per_rev, AUGER_RPM_FREE * AUGER_DUTY
+
+
+def blade(rpm):
+    """Slide a pellet out along a radial blade. Returns exit speed, turn angle, direction off tangent."""
+    w, r, v, a, dt = rpm * math.pi / 30, INLET_R, 0.0, 0.0, 1e-5
+    while r < ROTOR_R:
+        v += (w * w * r - 2 * MU * w * v) * dt
+        r += v * dt
+        a += w * dt
+    vt = w * ROTOR_R
+    return math.hypot(vt, v), math.degrees(a), math.degrees(math.atan2(v, vt))
+
+
+def throw(speed, d_mm, angle=TILT, z=SPOUT_Z, path=False):
+    m = PELLET_RHO * math.pi / 6 * (d_mm / 1000)**3
+    k = 0.5 * 1.2 * CD * math.pi / 4 * (d_mm / 1000)**2 / m
+    x, vx, vz, dt = 0.0, speed * math.cos(math.radians(angle)), speed * math.sin(math.radians(angle)), 0.001
+    pts = [(x, z)]
+    while z > 0:
+        s = math.hypot(vx, vz)
+        vx -= k * s * vx * dt
+        vz -= (G + k * s * vz) * dt
+        x += vx * dt; z += vz * dt
+        pts.append((x, z))
+    return pts if path else x
+
+
+def fan_w(rpm):     # windage of a bladed disc, power number 2 ASSUMED
+    return 2 * 1.2 * (rpm / 60)**3 * (2 * ROTOR_R)**5
+
+
+def battery(always_on, feeds=4):
+    feed = ((PRE_S + FEED_S + POST_S) * IMP_W + FEED_S * AUG_W) / 3600 / 0.9 * feeds
+    idle = 0.55 * 24 if always_on else (0.01 * 24 + 0.9 * 20 / 3600 * 96)   # W average, ASSUMED
+    return feed, idle, BATT_WH * BATT_USE / (feed + idle)
+
+
+def tipping(feed_kg):
+    """Wind speed that tips the unanchored stand about one base rail."""
+    parts = [(0.622 * 0.39, 1.11), (0.55 * 0.075, 0.875), (0.483 * 0.455, 0.61), (4 * 0.045 * 0.87, 0.45)]
+    moment = sum(a * h for a, h in parts) * 0.5 * 1.2 * 1.0     # drag factor 1.0
+    return math.sqrt((EMPTY_KG + feed_kg) * G * BASE_HALF / moment)
+
+
+if __name__ == "__main__":
+    d, c, use, wall = hopper()
+    print(f"Hopper: drum {d:.0f} L + cone {c:.0f} L, usable {use:.0f} L; wall {wall:.1f} deg from level")
+    for n, b in BULK.items(): print(f"  {n} feed {b} kg/L: {use*b:.0f} kg")
+    v, rpm = auger()
+    print(f"Auger: {v*1000:.0f} mL/turn, {rpm:.1f} rpm at default duty (free speed)")
+    for n, b in BULK.items(): print(f"  {n}: {v*b*1000:.0f} g/turn, {v*b*1000*rpm/60:.1f} g/s, 5 s = {v*b*1000*rpm/60*5:.0f} g, 60 s = {v*b*rpm:.2f} kg, full speed {v*b*1000*AUGER_RPM_FREE*.98/60:.1f} g/s")
+    for r in (1000, 1500, 2000, 2500, 3000, 4000):
+        s, a, off = blade(r)
+        print(f"{r} rpm: exit {s:.1f} m/s, turn {a:.0f} deg, {off:.0f} deg off tangent, 3 mm {throw(s,3):.1f} m, 5 mm {throw(s,5):.1f} m, 8 mm {throw(s,8):.1f} m, windage {fan_w(r):.0f} W")
+    for on in (True, False): print("Battery", "4G always on" if on else "sleeping, 20 s check every 15 min", "feed %.2f Wh/d, idle %.2f Wh/d, %.1f days" % battery(on))
+    for kg in (0, 57): print(f"Tips at {tipping(kg):.0f} m/s ({tipping(kg)*3.6:.0f} km/h) with {kg} kg feed")
