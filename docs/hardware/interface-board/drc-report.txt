@@ -1,0 +1,14 @@
+** Drc report for  **
+** Created on 2026-12-22 09:34:51 **
+
+** Found 1 DRC violations **
+[silk_overlap]: Silkscreen overlap
+    Rule: board setup constraints silk; Severity: warning
+    @(79.0800 mm, 70.2300 mm): Reference 'R5'
+    @(75.8100 mm, 70.1700 mm): Line on F.Silkscreen
+
+** Found 0 unconnected pads **
+
+** Found 0 Footprint errors **
+
+** End of Report **

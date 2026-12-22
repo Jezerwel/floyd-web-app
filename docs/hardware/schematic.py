@@ -126,7 +126,7 @@ def power(d):
     d += elm.Zener().at((29.0, 13.6)).to((29.0, 15.4)).color(NEW)
     text(d, (29.4, 14.45), "D3\n1.5KE18A", 8, NEW); gnd(d, (29.0, 13.6))
     # relay coil
-    dot(d, (16.4, 16)); wire(d, (16.4, 16), (16.4, 14.9), color=NEW)
+    net(d, (16.4, 14.9), "VSYS_F", "right", NEW)
     d += elm.Resistor().at((16.4, 14.9)).to((16.4, 13.4)).color(NEW)
     text(d, (16.05, 14.15), "R1\n15 Ω 1 W", 8.5, NEW, "right")
     d += elm.Inductor2().at((16.4, 13.4)).to((16.4, 11.4)).color(NEW)
@@ -155,6 +155,8 @@ def power(d):
     # 5 V branch
     wire(d, (14.3, 16), (14.3, 5.2), (14.9, 5.2), color=NEW); dot(d, (14.3, 16))
     d += elm.Fuse().at((14.9, 5.2)).to((17.4, 5.2)).color(NEW).label("F3  3 A", fontsize=9)
+    dot(d, (17.4, 5.2)); wire(d, (17.4, 5.2), (17.4, 6.2), color=NEW)
+    net(d, (17.4, 6.2), "VSYS_F (relay coil)", "left", NEW)
     b5 = block(d, 18, 3.4, 3.4, 2.4, "U3  5 V buck, 3 A or more", left=("VIN", "GND"), right=("VOUT", "GND "),
                color=NEW, sub="e.g. Pololu D36V50F5")
     wire(d, (17.4, 5.2), b5["VIN"], color=NEW); gnd(d, b5["GND"]); gnd(d, b5["GND "])
