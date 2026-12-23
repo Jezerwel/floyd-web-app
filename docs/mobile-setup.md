@@ -36,7 +36,7 @@ Every driver input goes through its own PC817 optocoupler, so no signal wire joi
 | Auger reverse | GPIO5 | b |
 | Auger PWM | GPIO7 | Pa |
 
-Button A (start) connects GPIO8 to GND when pressed. The internal pull-up holds the pin high when released. Pressing it during an intermittent feed ends that feed. It does not stop a single feed; use Stop in the app, or let it finish. While the schedule editor is open, close it first to reach Stop. None of these pins are boot strapping pins.
+Button A (start / stop) connects GPIO8 to GND when pressed. The internal pull-up holds the pin high when released. It starts a feed when the feeder is idle, and stops whatever is running: a single, scheduled or intermittent feed, or clearing a jam. While the schedule editor is open, close it first to reach Stop. None of these pins are boot strapping pins.
 
 The firmware brakes a motor with both direction inputs low at the driver and switches direction with PWM off. It never drives both direction inputs high.
 
@@ -66,12 +66,31 @@ Sleep: after 5 minutes with no feed running and no app connected, the SuperMini 
 
 - Press Button A once to wake it. That press only wakes it and does not feed; connect the app within 5 minutes.
 - It wakes on its own about a minute before the next enabled schedule, runs the feed, and sleeps again 5 minutes later.
-- The clock and schedules survive sleep. The sleep clock is less accurate than the awake one, so a scheduled feed can be a little off the exact minute. The app corrects the clock every time it connects. A full power loss still clears the clock until the app connects.
+- The clock and schedules survive sleep. The sleep clock is less accurate than the awake one, so a scheduled feed can be a little off the exact minute. The app corrects the clock every time it connects. A full power loss clears the clock until the app connects, unless you fit the clock module below.
 - The motor lines are held off while it sleeps. With USB plugged in, the serial port disconnects while it sleeps.
 
 Power: the 4S Molicel P26A pack gives 16.8 V full and 10.0 V empty. Set the 20 A buck to 12 V for the driver and motors; the HC-160A needs at least 9 V. The mini 5 V buck feeds the SuperMini 5V pin.
 
 [ESP32-S3 SuperMini pinout](https://qualityrcparts.com/esp32-s3-supermini-pinout/) · [HC-160A S2 connection diagrams](https://manuals.plus/m/f920b7568c6751c3a585a1ad914baef40151562fe72caf1b8724f64f3e78afcb.pdf) · [PC817 datasheet](https://media.digikey.com/pdf/Data%20Sheets/Sharp%20PDFs/PC817%20Series.pdf) · [Molicel P26A datasheet](https://www.molicel.com/wp-content/uploads/INR18650P26A_1.4_Product-Data-Sheet-of-INR-18650-P26A-80087.pdf)
+
+## Keep the clock through a power cut (optional)
+
+The ESP32 forgets the time when it loses power. A DS3231 clock module with its own coin cell keeps it, so schedules go on when the power returns. Feeds that were due during the cut are not made up.
+
+| DS3231 module | SuperMini pin |
+| --- | --- |
+| VCC | 3V3 (never 5V: the module would put 5 V on the signal pins) |
+| GND | GND |
+| SDA | GPIO9 |
+| SCL | GPIO10 |
+
+1. Switch the feeder off, wire the module and fit its coin cell.
+2. Switch on and connect the app once. That sets the clock and copies it to the module. The serial monitor prints `[clock] saved to the DS3231`.
+3. To test it, disconnect the app, cut the power for a minute and switch on again. The serial monitor prints `[clock] restored from the DS3231`.
+
+Some DS3231 boards (often marked ZS-042) have a charging circuit meant for a rechargeable LIR2032. Do not fit a normal CR2032 in one of those unless its charging resistor or diode is removed.
+
+The module keeps the time, not the daylight-saving rules. Connect the app after the clocks change.
 
 ## Install the iPhone development build
 

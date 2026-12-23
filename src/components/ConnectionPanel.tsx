@@ -68,8 +68,8 @@ export function ConnectionPanel({ showCommandError }: { showCommandError: boolea
       ) : null}
       {!snapshot.isConnected && snapshot.chipId && lastSeenRunning(snapshot) ? (
         <StatusBanner tone="warning">
-          The feeder was running when it disconnected and may still be. A single feed ends by itself; an
-          intermittent one goes on until you press the button on the feeder.
+          The feeder was running when it disconnected and may still be.
+          To stop it, press the button on the feeder.
         </StatusBanner>
       ) : null}
       {unavailable ? (

@@ -65,7 +65,7 @@ export interface DeviceData {
   impellerSpeed?: number;
   augerDirection?: MotorDirection;
   impellerDirection?: MotorDirection;
-  /** Physical Button A (start). */
+  /** Physical Button A (start / stop). */
   buttonAPressed?: boolean;
   /** True while an intermittent loop runs (feeding or resting). */
   intermittent?: boolean;

@@ -17,7 +17,7 @@ void run(double seconds) {  // 10 ms per loop() pass
     uint32_t before = fakeMs;
     loop();
     fakeMs += 10;
-    for (clockMs += fakeMs - before; clockMs >= 1000; clockMs -= 1000) ++fakeClock;
+    for (clockMs += fakeMs - before; clockMs >= 1000; clockMs -= 1000) { ++fakeClock; ++clockChip.now; }
   }
 }
 void write(BLECharacteristic* c, const std::string& bytes) { c->value.assign(bytes.begin(), bytes.end()); c->callbacks->onWrite(c); }
@@ -159,6 +159,40 @@ TEST("BT-1 every notification fits a phone with MTU 185") {
   size_t longest = 0, seen = 0;
   for (auto* c : {responseChar, telemetryChar, statusChar, feedLogChar}) for (auto& m : c->notified) { longest = max(longest, m.size()); ++seen; }
   CHECK(seen > 50); CHECK(longest <= 182); CHECK(count(telemetryChar, "\"motorState\":\"resting\"") > 0); CHECK(count(telemetryChar, "\"augerDirection\"") > 0);
+}
+void press() { pins[BUTTON] = LOW; run(0.2); pins[BUTTON] = HIGH; run(0.2); }
+TEST("Button A stops a single feed, a scheduled feed, an intermittent feed and a jam clear") {
+  boot(); connectOwner(); syncClock(MONDAY + 8 * HOUR - 3); upload("[" + scheduleJsonFor("08:00", 30000) + "]");
+  run(8); CHECK(phase == PHASE_FEEDING); press(); CHECK(phase == PHASE_IDLE && motorsBraked());
+  CHECK(count(feedLogChar, "Stopped with Button A") == 1);
+  run(70); CHECK(phase == PHASE_IDLE);  // and it does not start again
+  for (const char* c : {"{\"action\":\"start_feed\"}", "{\"action\":\"start_feed\",\"parameters\":{\"restMs\":60000}}", "{\"action\":\"clear_jam\"}"}) {
+    command(c); run(1); CHECK(phase != PHASE_IDLE); press(); CHECK(phase == PHASE_IDLE && motorsBraked());
+  }
+  press(); CHECK(phase == PHASE_PRE_SPIN); run(4); CHECK(phase == PHASE_FEEDING); press(); CHECK(phase == PHASE_IDLE && motorsBraked());
+}
+void powerCut(time_t seconds) { forgetRam(); fakeClock = 0; clockChip.now += seconds; }
+TEST("a DS3231 keeps the clock, the time zone and the schedules through a power cut") {
+  clockChip.present = true;
+  for (time_t start : {MONDAY + 7 * HOUR, (time_t)1835395200 /* 29 Feb 2028 */, (time_t)1861919990 /* end of 2028 */}) {
+    boot(); connectOwner(); syncClock(start, 60); run(0.1); time_t before = fakeClock;
+    powerCut(90000); setup(); CHECK(fakeClock == before + 90000); CHECK(tzOffsetMinutes == 60);
+  }
+  syncClock(MONDAY + 7 * HOUR, 60); upload("[" + scheduleJsonFor("10:00") + "]");  // 10:00 at UTC+1 is 09:00 UTC
+  powerCut(2 * HOUR - 5); setup(); CHECK(phase == PHASE_IDLE); run(20); CHECK(phase == PHASE_IDLE && pins[PIN_AUGER_FWD] == LOW);
+  bool impellerRan = eventIndex("pin" + std::to_string(PIN_IMPELLER_FWD) + "=1") >= 0; CHECK(impellerRan);
+}
+TEST("without a DS3231 the feeder waits for the app after a power cut") {
+  boot(); connectOwner(); syncClock(MONDAY + 7 * HOUR); upload("[" + scheduleJsonFor("08:00") + "]");
+  powerCut(HOUR); setup(); CHECK(fakeClock == 0); run(120); CHECK(phase == PHASE_IDLE);
+}
+TEST("a DS3231 that is new, lost its battery or holds nonsense is not trusted until the app syncs") {
+  clockChip.present = true; clockChip.now = MONDAY;
+  clockChip.stopped = false; boot(); CHECK(fakeClock == 0);  // running, but never set by this feeder
+  connectOwner(); syncClock(MONDAY); run(0.1); CHECK(clockChip.control == 0);
+  clockChip.stopped = true; powerCut(5); setup(); CHECK(fakeClock == 0);
+  clockChip.stopped = false; clockChip.garbage = true; powerCut(5); setup(); CHECK(fakeClock == 0);
+  clockChip.garbage = false; connectOwner(); syncClock(MONDAY); run(0.1); powerCut(5); setup(); CHECK(fakeClock > MONDAY);
 }
 int storeEvent(int type, const union ble_store_value& value) {
   ble_store_status_event e = {BLE_STORE_EVENT_OVERFLOW, {type, &value}};

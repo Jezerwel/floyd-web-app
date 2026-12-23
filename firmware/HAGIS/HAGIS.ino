@@ -20,13 +20,16 @@
              joins the ESP32 to the driver. Both bucks share the battery negative, so the grounds
              still meet at the battery. OPTO_INVERTED sets the polarity for all six.
              The PC817 is slow, so the PWM runs at 1 kHz instead of the driver's 15 kHz.
-    Button   One momentary (self-reset) button to GND: starts a feed, and stops an intermittent loop.
+    Button   One momentary (self-reset) button to GND: starts a feed, and stops whatever is running.
+    Clock    Optional DS3231 module with its own coin cell: keeps the time through a power cut.
+             Power it from 3V3, never 5V: its pull-ups would put 5 V on the ESP32 pins.
 
   Wiring (SuperMini GPIO numbers; each line goes ESP32 -> PC817 -> driver)
     GPIO2 - Impeller Forward Enable (A)  GPIO6 - Auger Forward Enable (a)
     GPIO4 - Impeller Reverse Enable (B)  GPIO5 - Auger Reverse Enable (b)
     GPIO1 - Impeller PWM (PA)            GPIO7 - Auger PWM (Pa)
-    GPIO8 - Button A (start)
+    GPIO8 - Button A (start / stop)
+    GPIO9 - DS3231 SDA (optional)        GPIO10 - DS3231 SCL (optional)
   None of these are boot strapping pins (GPIO0, 3, 45, 46).
 
   Opto polarity (OPTO_INVERTED). Test: ESP32 unplugged, measure driver A to driver GND.
@@ -41,8 +44,8 @@
   Button:       inverted logic, pressed = LOW (internal pull-up, wire button to GND)
 
   Behaviour
-    Button A : when idle, start a feed with the defaults below. During an intermittent loop
-               (feeding or resting), stop the loop. Ignored during a single feed; stop that from the app.
+    Button A : when idle, start a feed with the defaults below. At any other time (single, scheduled
+               or intermittent feed, or clearing a jam), stop.
     Feed     : 1. pre-spin  impeller only, at least FEED_MIN_PRE_MS (2.5 s) so its start current settles
                2. feeding   impeller + auger forward for the app's feed duration (button: 5 s)
                3. post-spin auger off, impeller on for 0.5 s to throw the seeds left in it
@@ -57,6 +60,8 @@
     Schedules: stored in flash, run in local time once the web app has synced the clock. A schedule
                that comes due while the feeder is busy, or that a clock correction jumps over, is not
                fed later: it shows in the app as a failed feed, if the app is connected.
+    Clock    : set by the app, and copied to the DS3231 if there is one. Every start reads it back, so
+               schedules go on after a power cut. Without the module they wait for the app.
     Watchdog : if loop() hangs for 5 s, the driver enables go LOW (brake) and the ESP32 restarts.
     Sleep    : after SLEEP_IDLE_MS (5 min) with no feed and no app connected, the ESP32 deep-sleeps.
                Bluetooth is off while it sleeps. It wakes on Button A (that press only wakes it, it
@@ -95,6 +100,7 @@
 #include <BLEUtils.h>
 #include <BLESecurity.h>
 #include <Preferences.h>
+#include <Wire.h>
 #include <driver/gpio.h>
 #include <driver/rtc_io.h>
 #include <esp_sleep.h>
@@ -117,7 +123,9 @@ const uint8_t PIN_IMPELLER_PWM = 1;   // PA
 const uint8_t PIN_AUGER_FWD = 6;      // a
 const uint8_t PIN_AUGER_REV = 5;      // b
 const uint8_t PIN_AUGER_PWM = 7;      // Pa
-const uint8_t PIN_BUTTON_A = 8;       // start; also wakes the ESP32 from deep sleep
+const uint8_t PIN_CLOCK_SDA = 9;      // optional DS3231
+const uint8_t PIN_CLOCK_SCL = 10;
+const uint8_t PIN_BUTTON_A = 8;       // start / stop; also wakes the ESP32 from deep sleep
 const uint8_t MOTOR_PINS[] = {PIN_IMPELLER_FWD, PIN_IMPELLER_REV, PIN_IMPELLER_PWM,
                               PIN_AUGER_FWD, PIN_AUGER_REV, PIN_AUGER_PWM};
 
@@ -407,7 +415,7 @@ void sendStatus() {
   doc["type"] = "status";
   JsonObject data = doc["data"].to<JsonObject>();
   data["connected"] = true;
-  data["firmware"] = "hagis-mk1-esp32s3-1.2";
+  data["firmware"] = "hagis-mk1-esp32s3-1.3";
   data["timeSynced"] = time(nullptr) > TIME_VALID_AFTER;
   sendJson(statusChar, doc);
 }
@@ -535,10 +543,73 @@ void updateButtons() {
   if (phase == PHASE_IDLE) {
     startFeed({FEED_DEFAULT_AUGER, FEED_DEFAULT_IMPELLER, FEED_DEFAULT_PRE_MS,
                FEED_DEFAULT_FEED_MS, FEED_DEFAULT_POST_MS, "button"});
-  } else if (inIntermittentLoop()) {
-    // The loop has no end of its own; this lets someone at the feeder end it without the app.
+  } else {  // someone at the feeder can always stop it without the app
     stopAll("Stopped with Button A");
   }
+}
+
+// ---------------------------------------------------------------- battery-backed clock (DS3231)
+const uint8_t CLOCK_ADDRESS = 0x68;
+const uint8_t CLOCK_REG_TIME = 0x00;     // 7 BCD registers: s, min, h, weekday, day, month, year; UTC here
+const uint8_t CLOCK_REG_CONTROL = 0x0E;  // then the status register, 0x0F
+const uint8_t CLOCK_STOPPED = 0x80;      // status bit: the chip lost power and its time is wrong
+// Kept in the unused alarm registers right after the time. A new module can hold any time, often a
+// local one; without this mark the feeder would trust it.
+const uint8_t CLOCK_MARK[] = {0x48, 0x47};
+volatile bool clockBackupDue = false;    // set by the Bluetooth task, written from loop()
+
+uint8_t toBcd(int value) { return (uint8_t)(value / 10 * 16 + value % 10); }
+int fromBcd(uint8_t bcd) { return (bcd >> 4) * 10 + (bcd & 0x0F); }
+
+bool readClockChip(uint8_t reg, uint8_t* out, size_t length) {
+  Wire.beginTransmission(CLOCK_ADDRESS);
+  Wire.write(reg);
+  if (Wire.endTransmission() != 0 || Wire.requestFrom(CLOCK_ADDRESS, length) != length) return false;
+  for (size_t i = 0; i < length; ++i) out[i] = (uint8_t)Wire.read();
+  return true;
+}
+
+bool writeClockChip(uint8_t reg, const uint8_t* data, size_t length) {
+  Wire.beginTransmission(CLOCK_ADDRESS);
+  Wire.write(reg);
+  Wire.write(data, length);
+  return Wire.endTransmission() == 0;
+}
+
+void saveClock() {
+  time_t now = time(nullptr);
+  struct tm utc;
+  gmtime_r(&now, &utc);
+  const uint8_t bytes[] = {toBcd(utc.tm_sec), toBcd(utc.tm_min), toBcd(utc.tm_hour), (uint8_t)(utc.tm_wday + 1),
+                           toBcd(utc.tm_mday), toBcd(utc.tm_mon + 1), toBcd(utc.tm_year - 100),
+                           CLOCK_MARK[0], CLOCK_MARK[1]};
+  const uint8_t running[] = {0x00, 0x00};  // runs on the coin cell, no alarms; time is good
+  bool saved = writeClockChip(CLOCK_REG_TIME, bytes, sizeof(bytes)) &&
+               writeClockChip(CLOCK_REG_CONTROL, running, sizeof(running));
+  Serial.println(saved ? "[clock] saved to the DS3231" : "[clock] no DS3231: a power cut will clear the clock");
+}
+
+void restoreClock() {
+  uint8_t t[9], status;
+  if (!readClockChip(CLOCK_REG_TIME, t, sizeof(t)) || !readClockChip(CLOCK_REG_CONTROL + 1, &status, 1)) {
+    Serial.println("[clock] no DS3231 found");
+    return;
+  }
+  int year = 2000 + fromBcd(t[6]), month = fromBcd(t[5] & 0x1F), day = fromBcd(t[4]);
+  int hour = fromBcd(t[2]), minute = fromBcd(t[1]), second = fromBcd(t[0]);
+  if ((status & CLOCK_STOPPED) || memcmp(t + 7, CLOCK_MARK, sizeof(CLOCK_MARK)) != 0 ||
+      month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
+    Serial.println("[clock] the DS3231 has no usable time: connect the app, and check its coin cell");
+    return;
+  }
+  static const uint16_t daysBefore[] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
+  int years = year - 1970;
+  // Every fourth year is a leap year from 1970 until 2099, which is as far as the chip counts.
+  time_t days = years * 365 + (years + 1) / 4 + daysBefore[month - 1] + day - 1 + (month > 2 && year % 4 == 0);
+  struct timeval tv = {days * 86400 + hour * 3600 + minute * 60 + second, 0};
+  if (tv.tv_sec <= TIME_VALID_AFTER) return;
+  settimeofday(&tv, nullptr);
+  Serial.println("[clock] restored from the DS3231");
 }
 
 // ---------------------------------------------------------------- schedules
@@ -865,6 +936,7 @@ class TimeCallbacks : public BLECharacteristicCallbacks {
     }
     struct timeval tv = {(time_t)seconds, 0};
     settimeofday(&tv, nullptr);
+    clockBackupDue = true;
     sendStatusSoon = true;
   }
 };
@@ -1151,6 +1223,8 @@ void setup() {
   migrateLegacyPrefs();
   prefs.begin("hagis", false);
   tzOffsetMinutes = prefs.getShort("tz", TZ_OFFSET_MINUTES_DEFAULT);
+  Wire.begin(PIN_CLOCK_SDA, PIN_CLOCK_SCL);
+  restoreClock();
   loadSchedulesFromFlash();
   loadAttemptedMinutes();
   setupBle();
@@ -1183,6 +1257,10 @@ void loop() {
   if (tzOffsetDirty) {
     tzOffsetDirty = false;
     prefs.putShort("tz", tzOffsetMinutes);
+  }
+  if (clockBackupDue) {
+    clockBackupDue = false;
+    saveClock();
   }
   if (sendStatusSoon) {
     sendStatusSoon = false;

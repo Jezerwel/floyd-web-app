@@ -91,7 +91,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 390, height: 664 }
       await feeder(page, "failCommands");
       await stop.click();
       const alert = page.getByRole("alert");
-      await expect(alert).toContainText("Press Stop again");
+      await expect(alert).toContainText("Press it again");
       expect((await stop.boundingBox())!.y).toBeCloseTo(before!.y, 0);
       await expect(alert).toBeInViewport({ ratio: 1 });
       await expect(stop).toBeInViewport({ ratio: 1 });

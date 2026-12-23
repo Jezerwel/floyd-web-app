@@ -245,7 +245,7 @@ describe("feeding", () => {
     transport.commandImpl = async () => { throw new Error("GATT error"); };
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Stop" })); });
     const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("Stop didn’t reach the feeder. Press Stop again.");
+    expect(alert).toHaveTextContent("Stop failed. Press it again, or press the button on the feeder.");
     expect(alert.closest(".control-panel")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Stop" })).toBeEnabled();
   });

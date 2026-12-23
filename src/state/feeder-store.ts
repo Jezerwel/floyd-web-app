@@ -294,7 +294,7 @@ export class FeederStore {
 
   async stopFeed(): Promise<boolean> {
     const sent = await this.sendCommand("stop_feed");
-    if (!sent && this.snapshot.isConnected) this.setCommandError("Stop didn’t reach the feeder. Press Stop again.");
+    if (!sent && this.snapshot.isConnected) this.setCommandError("Stop failed. Press it again, or press the button on the feeder.");
     return sent;
   }
 

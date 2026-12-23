@@ -69,7 +69,7 @@ describe("DashboardView", () => {
     const impeller = screen.getByRole("article", { name: "Impeller motor" });
     expect(impeller).toHaveTextContent("Brake");
     expect(impeller).toHaveTextContent("0%");
-    expect(screen.getByRole("group", { name: "Button A (start)" })).toHaveTextContent("Pressed");
+    expect(screen.getByRole("group", { name: "Button A (start / stop)" })).toHaveTextContent("Pressed");
     expect(screen.queryByRole("group", { name: /Button B/ })).not.toBeInTheDocument();
     expect(screen.getByText("Unclogging")).toBeInTheDocument();
     expect(screen.queryByText(/temperature/i)).not.toBeInTheDocument();
