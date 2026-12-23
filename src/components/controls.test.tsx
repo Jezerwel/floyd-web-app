@@ -17,10 +17,10 @@ vi.mock("@ncdai/react-wheel-picker", () => ({
 }));
 
 // The dial needs real layout to mount, which jsdom lacks; the browser run covers it.
-// This stub keeps the props contract: dataIndex in, onChange out.
+// This stub keeps the props contract: dataIndex (a position counted from min) in, onChange (a value) out.
 vi.mock("@fiojs/react-circular-slider", () => ({
-  default: ({ ariaLabel, dataIndex, onChange }: { ariaLabel: string; dataIndex: number; onChange: (value: number) => void }) => (
-    <input type="range" aria-label={ariaLabel} value={dataIndex} onChange={(event) => onChange(Number(event.target.value))} />
+  default: ({ ariaLabel, min, dataIndex, onChange }: { ariaLabel: string; min: number; dataIndex: number; onChange: (value: number) => void }) => (
+    <input type="range" aria-label={ariaLabel} value={min + dataIndex} onChange={(event) => onChange(Number(event.target.value))} />
   ),
 }));
 
@@ -182,7 +182,7 @@ describe("ControlsView", () => {
     fireEvent.change(wheel(REST_TIME), { target: { value: "90" } });
     fireEvent.change(screen.getByRole("slider", { name: "Feed speed" }), { target: { value: "60" } });
     fireEvent.click(screen.getByRole("button", { name: "Save current" }));
-    expect(screen.getByRole("button", { name: "Saved" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Saved" })).toHaveAttribute("aria-disabled", "true");
     store.dispose();
 
     // A fresh screen reads the saved setting back.
@@ -196,6 +196,7 @@ describe("ControlsView", () => {
     expect(screen.getByRole("slider", { name: "Feed speed" })).toHaveValue("60");
 
     fireEvent.click(screen.getByRole("button", { name: "Delete 20 sec feed · 1 min 30 sec rest · 60%" }));
+    expect(document.activeElement?.id).toBe("presets-heading");
     expect(screen.queryByRole("button", { name: "20 sec feed · 1 min 30 sec rest · 60%" })).not.toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem("floyd-intermittent-presets") ?? "[]")).toEqual([]);
     reloaded.dispose();

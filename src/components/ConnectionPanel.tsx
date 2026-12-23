@@ -1,17 +1,19 @@
 import { Capacitor } from "@capacitor/core";
 import { FEEDER_SLEEP_MINUTES } from "@/protocol";
 import { useFeederSnapshot, useFeederStore } from "@/state/feeder-context";
+import { lastSeenRunning } from "./feed-status";
 import { StatusBanner } from "./StatusBanner";
 
-function connectionLabel(state: string, isNative: boolean): string {
+function connectionLabel(state: string, isNative: boolean, isReconnecting: boolean): string {
   if (state === "connected") return "Connected";
+  if (isReconnecting) return "Connection lost. Reconnecting…";
   if (state === "scanning") return isNative ? "Looking for feeders…" : "Choose your feeder in the browser dialog";
   if (state === "connecting") return "Connecting…";
   if (state === "error") return "Connection failed";
   return "Not connected";
 }
 
-export function ConnectionPanel() {
+export function ConnectionPanel({ showCommandError }: { showCommandError: boolean }) {
   const snapshot = useFeederSnapshot();
   const store = useFeederStore();
   const isNative = Capacitor.isNativePlatform();
@@ -27,7 +29,7 @@ export function ConnectionPanel() {
           <div>
             <h2 id="connection-heading">{snapshot.deviceName ?? "Feeder"}</h2>
             <p className="panel-subtitle" role="status" aria-live="polite">
-              {connectionLabel(snapshot.connectionState, isNative)}
+              {connectionLabel(snapshot.connectionState, isNative, busy && snapshot.wasConnected)}
             </p>
           </div>
         </div>
@@ -41,8 +43,9 @@ export function ConnectionPanel() {
             <button
               type="button"
               className="button button--primary"
-              onClick={() => void (snapshot.connectionState === "error" ? store.retryConnection() : store.startConnection())}
-              disabled={busy || unavailable}
+              onClick={() => busy || void (snapshot.connectionState === "error" ? store.retryConnection() : store.startConnection())}
+              disabled={unavailable}
+              aria-disabled={busy || undefined} // keeps the focus here while it connects
               aria-busy={busy}
             >
               {busy ? "Connecting…" : snapshot.connectionState === "error" ? "Retry connection" : "Connect feeder"}
@@ -58,9 +61,15 @@ export function ConnectionPanel() {
       {snapshot.connectionError ? (
         <StatusBanner tone="error">{snapshot.connectionError.message}</StatusBanner>
       ) : null}
-      {snapshot.lastCommandError ? (
+      {showCommandError && snapshot.lastCommandError ? (
         <StatusBanner tone="error" onDismiss={() => store.clearCommandError()}>
           {snapshot.lastCommandError}
+        </StatusBanner>
+      ) : null}
+      {!snapshot.isConnected && snapshot.chipId && lastSeenRunning(snapshot) ? (
+        <StatusBanner tone="warning">
+          The feeder was running when it disconnected and may still be. A single feed ends by itself; an
+          intermittent one goes on until you press the button on the feeder.
         </StatusBanner>
       ) : null}
       {unavailable ? (

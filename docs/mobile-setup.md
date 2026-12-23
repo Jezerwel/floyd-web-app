@@ -11,6 +11,18 @@ Use Chrome on Android to open the HAGIS web app over HTTPS. You can install it f
 
 The feeder requires authenticated Bluetooth writes for motor commands, schedules, and clock sync. If a phone had a previous Bluetooth bond and pairing fails after flashing, remove the old pairing in the phone's Bluetooth settings and try again.
 
+A phone that connects but does not pair is disconnected after 90 seconds, so it cannot keep the feeder busy or awake.
+
+The feeder remembers three phones. Pairing a fourth replaces the one paired longest ago. A phone that pairs without the code cannot replace any of them.
+
+To make the feeder forget all phones, for example after losing one:
+
+1. Hold Button A while you switch the feeder on, or while you wake it from sleep.
+2. Keep holding for 10 to 30 seconds, then release. A shorter or longer hold changes nothing.
+3. Remove the feeder in each phone's own Bluetooth settings, then pair again with the code from the serial monitor.
+
+**Forget** in the app only clears the feeder's name from the app. It does not remove the pairing.
+
 ## ESP32-S3 SuperMini and HC-160A S2 wiring
 
 Every driver input goes through its own PC817 optocoupler, so no signal wire joins the SuperMini to the driver. Both bucks run from the same battery and share its negative, so the two grounds still meet at the battery. The optos keep motor current off the signal lines.
@@ -24,13 +36,13 @@ Every driver input goes through its own PC817 optocoupler, so no signal wire joi
 | Auger reverse | GPIO5 | b |
 | Auger PWM | GPIO7 | Pa |
 
-Button A (start) connects GPIO8 to GND when pressed. The internal pull-up holds the pin high when released. There is no stop button; stop a feed from the app. None of these pins are boot strapping pins.
+Button A (start) connects GPIO8 to GND when pressed. The internal pull-up holds the pin high when released. Pressing it during an intermittent feed ends that feed. It does not stop a single feed; use Stop in the app, or let it finish. While the schedule editor is open, close it first to reach Stop. None of these pins are boot strapping pins.
 
 The firmware brakes a motor with both direction inputs low at the driver and switches direction with PWM off. It never drives both direction inputs high.
 
 `OPTO_INVERTED` in the sketch sets the polarity of all six PC817 lines. To check it, unplug the SuperMini and measure driver input A to driver GND:
 
-| Reading | Output wiring | Setting | While the SuperMini is off or resetting |
+| Reading | Output wiring | Setting | While the SuperMini is off or starting |
 | --- | --- | --- | --- |
 | About 0 V | Resistor from the input to driver GND | `false` (default, bench-tested) | All inputs low: braked, 0% PWM |
 | About 5 V | Resistor from the input to driver 5 V | `true` | A = B = high and PA/Pa high |
@@ -45,6 +57,10 @@ Each feed runs in four steps:
 2. The auger runs forward at 50% with the impeller for the feed duration set in the app (Button A: 5 s).
 3. The auger stops and the impeller runs 0.5 s more to throw the seeds left in it.
 4. Both motors brake.
+
+The feeder runs one feed at a time. A schedule that comes due during another feed is skipped, and one that the clock jumps over (when the app corrects it) is missed. Neither runs late. A connected app shows both in its log. The app does not let you save two schedules that would overlap.
+
+If the feeder restarts during a scheduled feed, it does not start that feed again. If its program hangs for 5 seconds, a watchdog switches the motors off and restarts it. The watchdog is software on the same chip, so it does not replace a fuse or a power switch.
 
 Sleep: after 5 minutes with no feed running and no app connected, the SuperMini goes into deep sleep and its Bluetooth turns off. It stays awake while the app is connected.
 
@@ -69,6 +85,10 @@ npx cap open ios
 ```
 
 In Xcode, select a signing team and a bundle identifier available to that team. Select your iPhone and run the App target. The app bundles the same HAGIS interface and uses the phone's native Bluetooth connection.
+
+## Test the firmware without a feeder
+
+`npm run test:firmware` runs the real sketch on a computer against fake hardware. It needs g++ and, the first time, internet access for ArduinoJson. It cannot check wiring, motor currents or a real phone's Bluetooth.
 
 ## Check both phones
 

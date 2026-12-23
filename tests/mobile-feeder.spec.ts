@@ -129,6 +129,7 @@ test.describe("Android Chrome layout and Web Bluetooth", () => {
     await add.tap();
     const editor = page.getByRole("dialog");
     await editor.getByLabel("Label", { exact: true }).fill("Evening feed");
+    await editor.getByLabel("Time", { exact: true }).fill("18:00");
     await editor.getByLabel("Monday", { exact: true }).tap();
     await expect(editor.getByLabel("Label", { exact: true })).toHaveCSS("font-size", "16px");
     await page.screenshot({ path: testInfo.outputPath("android-schedule-editor.png"), scale: "css" });

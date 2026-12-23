@@ -1,10 +1,11 @@
-/* global caches, clients, fetch, location, Response, self, URL */
+/* global caches, clearTimeout, clients, fetch, location, Response, self, setTimeout, URL */
 
 const BUILD_VERSION = "dev";
 const BUILD_ASSETS = [];
 const CACHE_PREFIX = "hagis-shell-";
 const LEGACY_CACHE_PREFIX = "floyd-feeder-shell-"; // caches from before the rename to HAGIS
 const CACHE_NAME = CACHE_PREFIX + BUILD_VERSION;
+const NAVIGATION_TIMEOUT_MS = 3_000;
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -34,6 +35,21 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// Weak signal at the pond can leave a request hanging, so do not wait long for the network.
+async function navigationResponse(request) {
+  const network = fetch(request);
+  let timer;
+  const timeout = new Promise((resolve) => { timer = setTimeout(resolve, NAVIGATION_TIMEOUT_MS); });
+  const response = await Promise.race([network.catch(() => undefined), timeout]);
+  clearTimeout(timer);
+  // A redirect arrives as an opaque response with ok === false; the browser must follow it.
+  if (response && (response.ok || response.type === "opaqueredirect")) return response;
+  const cached = await caches.open(CACHE_NAME)
+    .then((cache) => cache.match("/index.html"))
+    .catch(() => undefined);
+  return cached ?? response ?? network.catch(() => Response.error());
+}
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const requestUrl = new URL(request.url);
@@ -41,12 +57,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || requestUrl.origin !== location.origin) return;
 
   if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request)
-        .catch(() => caches.open(CACHE_NAME)
-          .then((cache) => cache.match("/index.html"))
-          .then((cached) => cached ?? Response.error())),
-    );
+    event.respondWith(navigationResponse(request));
     return;
   }
 

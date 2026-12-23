@@ -13,6 +13,9 @@ struct Motor {
   uint16_t target;  // 0-1023, reached by ramping up
   uint32_t rampMs;  // time for a ramp from 0 to full
   uint32_t maxPercent;  // driver duty at speed 1023 (hard ceiling)
+  // Keep last: positional initializers that omit them get DIR_BRAKE and 0.
+  Direction lastDir;    // direction before the last brake
+  uint32_t brakedAt;    // when that brake started
 };
 
 enum Phase : uint8_t { PHASE_IDLE, PHASE_PRE_SPIN, PHASE_FEEDING, PHASE_POST_SPIN, PHASE_JAM_CLEAR, PHASE_RESTING };

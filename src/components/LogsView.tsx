@@ -24,7 +24,7 @@ export function LogsView() {
           <span className="count">{snapshot.feedLogs.length}</span>
         </div>
         {snapshot.feedLogs.length === 0 ? (
-          <div className="empty-state"><strong>No feed history</strong><span>Feeds from the app, schedules and Button A appear here.</span></div>
+          <div className="empty-state"><strong>No feed history</strong><span>Feeds that end while the app is connected appear here. The feeder keeps no list of the feeds it runs on its own.</span></div>
         ) : (
           <ul className="row-list">
             {snapshot.feedLogs.map((feed) => (

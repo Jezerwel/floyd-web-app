@@ -7,6 +7,10 @@ export const REST_MIN_S = 10;
 export const REST_MAX_S = 300;
 export const REST_STEP_S = 10;
 
+/** Feed speed, in percent of the impeller's range. At 0 the auger would push feed into a stopped impeller. */
+export const FEED_SPEED_MIN = 10;
+export const FEED_SPEED_MAX = 100;
+
 // Feed sequence the firmware runs: impeller spins up alone, then impeller + auger for the feed
 // duration, then the impeller alone clears the last seeds. The firmware never pre-spins under 2.5 s.
 export const FEED_AUGER_SPEED = 512; // 50 %; the auger has no speed control in the UI

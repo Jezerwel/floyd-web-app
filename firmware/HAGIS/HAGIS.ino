@@ -31,7 +31,8 @@
 
   Opto polarity (OPTO_INVERTED). Test: ESP32 unplugged, measure driver A to driver GND.
     About 0 V: output resistor goes to driver GND, ESP32 HIGH = driver HIGH -> OPTO_INVERTED = false.
-               While the ESP32 is off or resetting the driver sees all inputs LOW: braked, 0 % PWM.
+               While the ESP32 is off or starting from power-on, the driver sees all inputs LOW:
+               braked, 0 % PWM. After a crash the pins keep their last level until setup() runs.
     About 5 V: output resistor goes to driver 5 V, ESP32 HIGH = driver LOW  -> OPTO_INVERTED = true.
                While the ESP32 is off or resetting the driver sees A=B=1 and PA/Pa held HIGH.
                Check what the HC-160A does with A=B=1 before you trust this wiring.
@@ -53,7 +54,10 @@
     Clear jam: from the app only; auger in reverse, impeller braked.
     Speed-ups ramp over MOTOR_RAMP_*_MS so the RS-775 start current stays under the 20 A buck's limit.
     Stops and slow-downs apply at once.
-    Schedules: stored in flash, run in local time once the web app has synced the clock.
+    Schedules: stored in flash, run in local time once the web app has synced the clock. A schedule
+               that comes due while the feeder is busy, or that a clock correction jumps over, is not
+               fed later: it shows in the app as a failed feed, if the app is connected.
+    Watchdog : if loop() hangs for 5 s, the driver enables go LOW (brake) and the ESP32 restarts.
     Sleep    : after SLEEP_IDLE_MS (5 min) with no feed and no app connected, the ESP32 deep-sleeps.
                Bluetooth is off while it sleeps. It wakes on Button A (that press only wakes it, it
                does not feed) or SLEEP_WAKE_EARLY_S before the next enabled schedule. The clock and
@@ -62,6 +66,12 @@
                held at their off level during sleep. With USB plugged in, the serial port drops
                while it sleeps.
 
+    Pairing  : the app needs the 6-digit code from the serial monitor once per phone. Up to 3 phones; a
+               fourth replaces the oldest. Without the code a phone can only read the status: it gets no
+               notifications, cannot send commands, and is disconnected after UNPAIRED_TIMEOUT_MS (90 s).
+               To forget all phones (one was lost or sold): hold Button A while the feeder starts or wakes,
+               and let go after 10 to 30 s. Then remove the feeder in each phone's Bluetooth settings too.
+
   BLE contract (service 4fafc201-1fb5-459e-8fcc-c5c9c331914b), same as the web app:
     ...9141 Command   WRITE   {"action":..., "parameters":{...}, "timestamp":...}
                               start_feed parameters: augerSpeed, impellerSpeed, preSpinMs, feedMs,
@@ -69,7 +79,8 @@
     ...9142 Response  NOTIFY  {"type":"control_response"|"error","data":{...}}
     ...9143 Telemetry NOTIFY  {"type":"sensor_data","data":{motorState, augerSpeed, impellerSpeed,
                                 augerDirection, impellerDirection, buttonAPressed,
-                                intermittent, phaseRemainingMs}}
+                                intermittent, phaseRemainingMs}}, as two messages with half of the
+                                fields each: a phone with the smallest usual MTU (185) gets 182 bytes
     ...9144 Status    READ/NOTIFY
     ...9145 Schedules READ/WRITE  pages: uint16 LE index, uint16 LE total, <=480 bytes JSON
     ...9147 Time      WRITE   uint32 LE Unix seconds [+ int16 LE UTC offset in minutes]
@@ -87,6 +98,7 @@
 #include <driver/gpio.h>
 #include <driver/rtc_io.h>
 #include <esp_sleep.h>
+#include <soc/gpio_reg.h>
 #include <sys/time.h>
 #include <time.h>
 #include "FeederTypes.h"
@@ -146,6 +158,13 @@ const uint32_t TELEMETRY_DEFAULT_MS = 2000;
 const uint32_t SLEEP_IDLE_MS = 5UL * 60UL * 1000UL;
 // Wake this long before a scheduled feed, so the feeder is up and advertising when the minute starts.
 const uint32_t SLEEP_WAKE_EARLY_S = 60;
+// Only one phone can be connected at a time, so one that does not pair must make room for the owner.
+const uint32_t UNPAIRED_TIMEOUT_MS = 90000;
+const uint32_t WEAK_BOND_SETTLE_MS = 250;      // NimBLE still writes records just after pairing
+// Hold Button A while the feeder starts or wakes, and let go in this window, to forget all phones.
+// A stuck or wet button is never let go, so it cannot do this by itself.
+const uint32_t FORGET_HOLD_MIN_MS = 10000;
+const uint32_t FORGET_HOLD_MAX_MS = 30000;
 // Used only until the web app sends the browser's UTC offset (minutes east of UTC).
 const int16_t TZ_OFFSET_MINUTES_DEFAULT = 0;
 
@@ -200,7 +219,15 @@ void setMotor(Motor& m, Direction dir, uint16_t speed) {
     writeSpeed(m, 0);
     writeEnable(m.fwdPin, false);
     writeEnable(m.revPin, false);
-    if (m.dir != DIR_BRAKE && dir != DIR_BRAKE) delay(DIRECTION_DEAD_TIME_MS);  // forward <-> reverse
+    if (m.dir != DIR_BRAKE) {
+      m.lastDir = m.dir;
+      m.brakedAt = millis();
+    }
+    // Forward <-> reverse: brake for the whole dead time, also when a stop came in between.
+    if (dir != DIR_BRAKE && m.lastDir != DIR_BRAKE && dir != m.lastDir) {
+      uint32_t braked = millis() - m.brakedAt;
+      if (braked < DIRECTION_DEAD_TIME_MS) delay(DIRECTION_DEAD_TIME_MS - braked);
+    }
     if (dir == DIR_FORWARD) writeEnable(m.fwdPin, true);
     if (dir == DIR_REVERSE) writeEnable(m.revPin, true);
     m.dir = dir;
@@ -273,8 +300,8 @@ void applyPhaseOutputs() {
 
 void enterPhase(Phase next) {
   phase = next;
-  phaseStartedAt = millis();
   applyPhaseOutputs();
+  phaseStartedAt = millis();  // after the outputs: a change of direction waits for the dead time
   telemetryDirty = true;
 }
 
@@ -292,8 +319,14 @@ BLECharacteristic* timeChar = nullptr;
 BLECharacteristic* feedLogChar = nullptr;
 
 volatile bool bleConnected = false;
+volatile bool bleTrusted = false;      // the connected phone has paired with the 6-digit code
+volatile uint32_t bleConnectedAt = 0;
+volatile bool dropWeakBond = false;    // a phone paired without the code: remove its bond
+volatile uint32_t weakBondAt = 0;
+ble_addr_t weakBondPeer;
 volatile bool restartAdvertising = false;
 volatile bool sendStatusSoon = false;
+volatile bool commandOverflow = false;
 
 QueueHandle_t commandQueue;
 
@@ -322,7 +355,7 @@ void sendJson(BLECharacteristic* characteristic, JsonDocument& doc) {
   char buffer[512];
   size_t length = serializeJson(doc, buffer, sizeof(buffer));
   characteristic->setValue((uint8_t*)buffer, length);
-  if (bleConnected) characteristic->notify();
+  if (bleTrusted) characteristic->notify();
 }
 
 void sendError(const char* message, const char* action = nullptr) {
@@ -347,15 +380,20 @@ void sendControlResponse(const char* action, bool success) {
 uint32_t phaseRemainingMs();  // defined with the feed actions below
 bool inIntermittentLoop();    // defined with the buttons below
 
+// Two messages, because a notification longer than the phone's MTU arrives cut off and is lost.
+// Keep each one within 182 bytes.
 void sendTelemetry() {
   JsonDocument doc;
   doc["type"] = "sensor_data";
   JsonObject data = doc["data"].to<JsonObject>();
-  data["motorState"] = phaseName(phase);
   data["augerSpeed"] = auger.speed;
   data["impellerSpeed"] = impeller.speed;
   data["augerDirection"] = directionName(auger.dir);
   data["impellerDirection"] = directionName(impeller.dir);
+  sendJson(telemetryChar, doc);
+
+  data = doc["data"].to<JsonObject>();
+  data["motorState"] = phaseName(phase);
   data["buttonAPressed"] = buttonA.pressed;
   data["intermittent"] = inIntermittentLoop();
   data["phaseRemainingMs"] = phaseRemainingMs();
@@ -369,21 +407,20 @@ void sendStatus() {
   doc["type"] = "status";
   JsonObject data = doc["data"].to<JsonObject>();
   data["connected"] = true;
-  data["firmware"] = "hagis-mk1-esp32s3-1.1";
+  data["firmware"] = "hagis-mk1-esp32s3-1.2";
   data["timeSynced"] = time(nullptr) > TIME_VALID_AFTER;
   sendJson(statusChar, doc);
 }
 
-void sendFeedComplete(bool success, const char* errorMessage) {
+void sendFeedComplete(const FeedJob& feed, bool success, const char* errorMessage) {
   JsonDocument doc;
   doc["type"] = "control_response";
   JsonObject data = doc["data"].to<JsonObject>();
   data["action"] = "feed_complete";
   data["success"] = success;
-  data["augerSpeed"] = job.augerSpeed;
-  data["impellerSpeed"] = job.impellerSpeed;
-  data["feedMs"] = job.feedMs;
-  data["source"] = job.source;
+  data["augerSpeed"] = feed.augerSpeed;
+  data["impellerSpeed"] = feed.impellerSpeed;
+  data["feedMs"] = feed.feedMs;
   if (errorMessage) data["errorMessage"] = errorMessage;
   sendJson(feedLogChar, doc);
 }
@@ -409,7 +446,9 @@ bool startFeed(const FeedJob& next) {
 }
 
 void startJamClear(uint16_t speed, uint32_t durationMs) {
-  if (isFeedPhase(phase)) sendFeedComplete(false, "Stopped to clear a jam");
+  bool wasFeeding = isFeedPhase(phase);
+  brakeAll();  // before the report: motors first, messages second
+  if (wasFeeding) sendFeedComplete(job, false, "Stopped to clear a jam");
   job.augerSpeed = min<uint16_t>(speed, PWM_MAX);
   job.impellerSpeed = 0;
   job.source = "jam";
@@ -434,9 +473,10 @@ uint32_t phaseRemainingMs() {
 }
 
 void stopAll(const char* reason) {
-  if (isFeedPhase(phase)) sendFeedComplete(false, reason);
+  bool wasFeeding = isFeedPhase(phase);
+  enterPhase(PHASE_IDLE);  // before the report: motors first, messages second
+  if (wasFeeding) sendFeedComplete(job, false, reason);
   Serial.printf("[stop] %s\n", reason);
-  enterPhase(PHASE_IDLE);
 }
 
 void updateSequence() {
@@ -452,7 +492,7 @@ void updateSequence() {
       if (elapsed >= job.postMs) {
         // Intermittent feeds rest, then start the next cycle; other feeds end here.
         enterPhase(job.restMs > 0 ? PHASE_RESTING : PHASE_IDLE);
-        sendFeedComplete(true, nullptr);
+        sendFeedComplete(job, true, nullptr);
         Serial.println(job.restMs > 0 ? "[feed] cycle complete, resting" : "[feed] complete");
       }
       break;
@@ -504,8 +544,10 @@ void updateButtons() {
 // ---------------------------------------------------------------- schedules
 Schedule schedules[MAX_SCHEDULES];
 size_t scheduleCount = 0;
-// Kept in RTC memory so a wake from deep sleep cannot run the same minute's feed twice.
-RTC_DATA_ATTR int32_t lastAttemptedScheduleMinute = -1;
+// Local minutes (since 1970) of the last scheduled feeds, newest first. Kept in flash, so neither a
+// restart nor a clock set back can run the same feed twice.
+int32_t attemptedMinutes[MAX_SCHEDULES];
+int32_t lastCheckedMinute = -1;
 
 bool readSpeed(JsonVariantConst v, uint16_t& out) {
   if (!v.is<float>()) return false;
@@ -519,9 +561,15 @@ bool readMs(JsonVariantConst v, uint32_t& out) {
   if (!v.is<float>()) return false;
   float value = v.as<float>();
   if (value < 0) return false;
-  out = (uint32_t)value;
+  out = (uint32_t)min(value, 3600000.0f);  // startFeed() applies the real limits
   return true;
 }
+
+// The auger would push feed into a stopped impeller.
+bool feedsWithoutImpeller(const FeedJob& feed) {
+  return feed.augerSpeed > 0 && feed.impellerSpeed == 0;
+}
+const char* const NO_IMPELLER_ERROR = "Impeller speed must be above 0.";
 
 // Parses and validates a schedule list. Fills `out` only when the whole list is valid.
 bool parseSchedules(const uint8_t* json, size_t length, Schedule* out, size_t& count, const char*& error) {
@@ -595,7 +643,12 @@ void handleScheduleUpload() {
   Schedule parsed[MAX_SCHEDULES];
   size_t count = 0;
   const char* error = nullptr;
-  if (!parseSchedules(scheduleRx, scheduleRxLen, parsed, count, error)) {
+  bool valid = parseSchedules(scheduleRx, scheduleRxLen, parsed, count, error);
+  // Checked here and not in parseSchedules(): at boot, one such schedule must not drop the others.
+  for (size_t i = 0; valid && i < count; ++i) {
+    if (feedsWithoutImpeller(parsed[i].job)) { error = NO_IMPELLER_ERROR; valid = false; }
+  }
+  if (!valid) {
     sendError(error, "set_schedules");
   } else if (prefs.putBytes("sched", scheduleRx, scheduleRxLen) != scheduleRxLen) {
     sendError("The feeder could not save schedules to flash.", "set_schedules");
@@ -609,24 +662,55 @@ void handleScheduleUpload() {
   scheduleRxReady = false;
 }
 
+void loadAttemptedMinutes() {
+  if (prefs.getBytes("attempted", attemptedMinutes, sizeof(attemptedMinutes)) == sizeof(attemptedMinutes)) return;
+  for (int32_t& minute : attemptedMinutes) minute = -1;
+}
+
+bool wasAttempted(int32_t minuteKey) {
+  for (int32_t minute : attemptedMinutes) if (minute == minuteKey) return true;
+  return false;
+}
+
+void rememberAttempt(int32_t minuteKey) {
+  memmove(attemptedMinutes + 1, attemptedMinutes, sizeof(attemptedMinutes) - sizeof(attemptedMinutes[0]));
+  attemptedMinutes[0] = minuteKey;
+  prefs.putBytes("attempted", attemptedMinutes, sizeof(attemptedMinutes));
+}
+
+// The enabled schedule for a local minute, or nullptr.
+const Schedule* scheduleAt(int32_t minuteKey) {
+  int weekday = (minuteKey / 1440 + 4) % 7;  // 1 Jan 1970 was a Thursday; 0 = Sunday
+  for (size_t i = 0; i < scheduleCount; ++i) {
+    const Schedule& s = schedules[i];
+    if (s.enabled && s.hour * 60 + s.minute == minuteKey % 1440 && (s.daysMask & (1 << weekday))) return &s;
+  }
+  return nullptr;
+}
+
 void runSchedules() {
   time_t now = time(nullptr);
   if (now < TIME_VALID_AFTER) return;  // clock not synced yet
-  time_t local = now + (time_t)tzOffsetMinutes * 60;
-  struct tm t;
-  gmtime_r(&local, &t);
-  int32_t minuteKey = (int32_t)(local / 60);
-  if (lastAttemptedScheduleMinute == minuteKey) return;
+  int32_t minuteKey = (int32_t)((now + (time_t)tzOffsetMinutes * 60) / 60);
 
-  for (size_t i = 0; i < scheduleCount; ++i) {
-    Schedule& s = schedules[i];
-    if (!s.enabled) continue;
-    if (s.hour != t.tm_hour || s.minute != t.tm_min || !(s.daysMask & (1 << t.tm_wday))) continue;
-    // The feeder attempts one scheduled feed per minute, including across list edits.
-    lastAttemptedScheduleMinute = minuteKey;
-    if (!startFeed(s.job)) Serial.println("[schedules] skipped: feeder busy");
-    break;
+  // The clock jumped ahead: report the feeds it jumped over. Never feed late, nobody expects it then.
+  if (lastCheckedMinute >= 0 && minuteKey - lastCheckedMinute <= 1440) {
+    for (int32_t missed = lastCheckedMinute + 1; missed < minuteKey; ++missed) {
+      const Schedule* s = scheduleAt(missed);
+      if (s && !wasAttempted(missed)) sendFeedComplete(s->job, false, "Missed: the clock was corrected");
+    }
   }
+  lastCheckedMinute = minuteKey;
+
+  // The feeder attempts one scheduled feed per minute, including across list edits.
+  const Schedule* due = scheduleAt(minuteKey);
+  if (!due || wasAttempted(minuteKey)) return;
+  // Saved before the motors start: a crash during the feed must not repeat it after the restart.
+  rememberAttempt(minuteKey);
+  if (startFeed(due->job)) return;
+  // No retry: it could start the motors just after someone pressed Stop.
+  Serial.println("[schedules] skipped: feeder busy");
+  sendFeedComplete(due->job, false, "Skipped: the feeder was busy");
 }
 
 // ---------------------------------------------------------------- deep sleep
@@ -646,7 +730,8 @@ int32_t secondsToNextSchedule() {
     for (int day = 0; day < 8; ++day) {
       if (!(s.daysMask & (1 << ((weekday + day) % 7)))) continue;
       time_t at = dayStart + (time_t)day * 86400 + s.hour * 3600 + s.minute * 60;
-      if (at <= local) continue;
+      if (at + 59 < local) continue;
+      if (at < local) at = local;  // due in this very minute
       if (best < 0 || at - local < best) best = (int32_t)(at - local);
       break;
     }
@@ -684,13 +769,17 @@ void enterDeepSleep() {
 }
 
 void updateSleep() {
-  if (bleConnected || phase != PHASE_IDLE || scheduleRxReady) lastActivityAt = millis();
+  if (bleTrusted || phase != PHASE_IDLE || scheduleRxReady) lastActivityAt = millis();
   if (millis() - lastActivityAt < SLEEP_IDLE_MS) return;
   enterDeepSleep();
   lastActivityAt = millis();  // did not sleep: check again after another idle period
 }
 
 // ---------------------------------------------------------------- commands
+// A parameter that is left out keeps its default; one that is present must be valid.
+bool optionalSpeed(JsonVariantConst v, uint16_t& out) { return v.isNull() || readSpeed(v, out); }
+bool optionalMs(JsonVariantConst v, uint32_t& out) { return v.isNull() || readMs(v, out); }
+
 void handleCommand(const char* json) {
   JsonDocument doc;
   if (deserializeJson(doc, json)) { sendError("Command JSON is invalid."); return; }
@@ -698,24 +787,29 @@ void handleCommand(const char* json) {
   JsonVariantConst params = doc["parameters"];
 
   if (strcmp(action, "start_feed") == 0) {
-    FeedJob next = {
-      (uint16_t)(params["augerSpeed"] | (int)FEED_DEFAULT_AUGER),
-      (uint16_t)(params["impellerSpeed"] | (int)FEED_DEFAULT_IMPELLER),
-      (uint32_t)(params["preSpinMs"] | (long)FEED_DEFAULT_PRE_MS),
-      (uint32_t)(params["feedMs"] | (long)FEED_DEFAULT_FEED_MS),
-      (uint32_t)(params["postSpinMs"] | (long)FEED_DEFAULT_POST_MS),
-      "app",
-      (uint32_t)(params["restMs"] | 0L),
-    };
-    if (startFeed(next)) sendControlResponse(action, true);
+    FeedJob next = {FEED_DEFAULT_AUGER, FEED_DEFAULT_IMPELLER, FEED_DEFAULT_PRE_MS,
+                    FEED_DEFAULT_FEED_MS, FEED_DEFAULT_POST_MS, "app"};
+    if (!optionalSpeed(params["augerSpeed"], next.augerSpeed) ||
+        !optionalSpeed(params["impellerSpeed"], next.impellerSpeed) ||
+        !optionalMs(params["preSpinMs"], next.preMs) ||
+        !optionalMs(params["feedMs"], next.feedMs) ||
+        !optionalMs(params["postSpinMs"], next.postMs) ||
+        !optionalMs(params["restMs"], next.restMs)) sendError("A feed setting is out of range.");
+    else if (feedsWithoutImpeller(next)) sendError(NO_IMPELLER_ERROR);
+    else if (startFeed(next)) sendControlResponse(action, true);
     else sendError("The feeder is busy.");
   } else if (strcmp(action, "stop_feed") == 0) {
     stopAll("Stopped from the app");
     sendControlResponse(action, true);
   } else if (strcmp(action, "clear_jam") == 0) {
-    startJamClear((uint16_t)(params["speed"] | (int)JAM_DEFAULT_SPEED),
-                  (uint32_t)(params["duration"] | (long)JAM_DEFAULT_MS));
-    sendControlResponse(action, true);
+    uint16_t speed = JAM_DEFAULT_SPEED;
+    uint32_t duration = JAM_DEFAULT_MS;
+    if (!optionalSpeed(params["speed"], speed) || !optionalMs(params["duration"], duration)) {
+      sendError("A jam setting is out of range.");
+    } else {
+      startJamClear(speed, duration);
+      sendControlResponse(action, true);
+    }
   } else if (strcmp(action, "get_sensors") == 0) {
     sendTelemetry();
   } else if (strcmp(action, "ping") == 0) {
@@ -734,6 +828,8 @@ void handleCommand(const char* json) {
 // ---------------------------------------------------------------- BLE callbacks
 class ServerCallbacks : public BLEServerCallbacks {
   void onConnect(BLEServer*) {
+    bleTrusted = false;
+    bleConnectedAt = millis();
     bleConnected = true;
     sendStatusSoon = true;
     portENTER_CRITICAL(&scheduleMux);
@@ -742,6 +838,7 @@ class ServerCallbacks : public BLEServerCallbacks {
   }
   void onDisconnect(BLEServer*) {
     bleConnected = false;
+    bleTrusted = false;
     restartAdvertising = true;
   }
 };
@@ -752,7 +849,7 @@ class CommandCallbacks : public BLECharacteristicCallbacks {
     size_t length = min(c->getLength(), sizeof(buffer.json) - 1);
     memcpy(buffer.json, c->getData(), length);
     buffer.json[length] = '\0';
-    if (xQueueSend(commandQueue, &buffer, 0) != pdTRUE) Serial.println("[ble] command queue full");
+    if (xQueueSend(commandQueue, &buffer, 0) != pdTRUE) commandOverflow = true;  // it may have been a Stop
   }
 };
 
@@ -762,12 +859,12 @@ class TimeCallbacks : public BLECharacteristicCallbacks {
     const uint8_t* d = c->getData();
     if (length < 4) return;
     uint32_t seconds = d[0] | (d[1] << 8) | (d[2] << 16) | ((uint32_t)d[3] << 24);
-    struct timeval tv = {(time_t)seconds, 0};
-    settimeofday(&tv, nullptr);
-    if (length >= 6) {
+    if (length >= 6) {  // before the clock: a valid clock must not run with an old offset
       tzOffsetMinutes = (int16_t)(d[4] | (d[5] << 8));
       tzOffsetDirty = true;
     }
+    struct timeval tv = {(time_t)seconds, 0};
+    settimeofday(&tv, nullptr);
     sendStatusSoon = true;
   }
 };
@@ -831,16 +928,93 @@ class OwnerPairingCallbacks : public BLESecurityCallbacks {
     Serial.printf("[ble] Enter this pairing code on your phone: %06lu\n", (unsigned long)passkey);
   }
   void onAuthenticationComplete(ble_gap_conn_desc* connection, int status) override {
-    Serial.println(status == 0 && connection->sec_state.authenticated
-      ? "[ble] Pairing complete" : "[ble] Pairing failed");
+    // Also runs when a phone that paired earlier connects again.
+    bool encrypted = status == 0 && connection->sec_state.encrypted;
+    bleTrusted = encrypted && connection->sec_state.authenticated;
+    Serial.println(bleTrusted ? "[ble] Pairing complete" : "[ble] Pairing failed");
+    if (bleTrusted) sendStatusSoon = true;
+    if (encrypted && !bleTrusted) {
+      weakBondPeer = connection->peer_id_addr;
+      weakBondAt = millis();
+      dropWeakBond = true;
+    }
   }
 };
+
+bool hasOwnerBond(const ble_addr_t& peer) {
+  struct ble_store_key_sec key = {};
+  struct ble_store_value_sec bond;
+  key.peer_addr = peer;
+  return ble_store_read_our_sec(&key, &bond) == 0 && bond.authenticated;
+}
+
+// NimBLE keeps 3 bonds and 8 notification subscriptions. By default it makes room by unpairing the
+// oldest phone, even for a stranger that paired without the code. Here only a code makes room.
+class OwnerBondStore : public BLEDeviceCallbacks {
+  int onStoreStatus(struct ble_store_status_event* event, void* arg) override {
+    if (event->event_code != BLE_STORE_EVENT_OVERFLOW) return 0;
+    const union ble_store_value* value = event->overflow.value;
+    switch (event->overflow.obj_type) {
+      case BLE_STORE_OBJ_TYPE_OUR_SEC:
+      case BLE_STORE_OBJ_TYPE_PEER_SEC:
+        if (!value->sec.authenticated) return BLE_HS_ESTORE_CAP;
+        return ble_store_util_status_rr(event, arg);  // a fourth paired phone replaces the oldest
+      case BLE_STORE_OBJ_TYPE_CCCD: {
+        if (!hasOwnerBond(value->cccd.peer_addr)) return BLE_HS_ESTORE_CAP;
+        // Drop one subscription of another phone; the app subscribes again each time it connects.
+        struct ble_store_key_cccd key = {};  // zero address and handle match every record
+        struct ble_store_value_cccd other;
+        for (; ble_store_read_cccd(&key, &other) == 0; ++key.idx) {
+          if (ble_addr_cmp(&other.peer_addr, &value->cccd.peer_addr) != 0) return ble_store_delete_cccd(&key);
+        }
+        return BLE_HS_ESTORE_CAP;
+      }
+      default:
+        return BLE_HS_ESTORE_CAP;  // address map, client features: not worth a paired phone
+    }
+  }
+};
+
+void updateBleTrust() {
+  if (dropWeakBond && millis() - weakBondAt >= WEAK_BOND_SETTLE_MS) {
+    dropWeakBond = false;
+    ble_addr_t peer = weakBondPeer;
+    ble_gap_unpair(&peer);
+    Serial.println("[ble] removed a phone that paired without the code");
+  }
+  if (bleConnected && !bleTrusted && millis() - bleConnectedAt >= UNPAIRED_TIMEOUT_MS) {
+    bleConnectedAt = millis();
+    Serial.println("[ble] disconnecting a phone that did not pair");
+    bleServer->disconnect(bleServer->getConnId());
+  }
+}
+
+void forgetAllPhones() {
+  ble_addr_t peers[CONFIG_BT_NIMBLE_MAX_BONDS];
+  int count = 0;
+  if (ble_store_util_bonded_peers(peers, &count, CONFIG_BT_NIMBLE_MAX_BONDS) == 0) {
+    for (int i = 0; i < count; ++i) ble_gap_unpair(&peers[i]);  // also ends its connection
+  }
+  ble_store_clear();
+  Serial.println("[ble] forgot all paired phones");
+}
+
+bool forgetHoldPending = false;  // Button A was already held when the feeder started or woke
+uint32_t forgetHoldFrom = 0;
+
+void updateForgetHold() {
+  if (!forgetHoldPending || digitalRead(PIN_BUTTON_A) == LOW) return;
+  forgetHoldPending = false;
+  uint32_t held = millis() - forgetHoldFrom;
+  if (held >= FORGET_HOLD_MIN_MS && held <= FORGET_HOLD_MAX_MS) forgetAllPhones();
+}
 
 void setupBle() {
   char chipId[7];
   snprintf(chipId, sizeof(chipId), "%06llX", (unsigned long long)(ESP.getEfuseMac() & 0xFFFFFF));
   String name = String("HAGIS-") + chipId;
 
+  BLEDevice::setDeviceCallbacks(new OwnerBondStore());
   BLEDevice::init(name.c_str());
   BLEDevice::setSecurityCallbacks(new OwnerPairingCallbacks());
   BLESecurity::setAuthenticationMode(true, true, true);  // Bonding, MITM, Secure Connections.
@@ -862,7 +1036,8 @@ void setupBle() {
   statusChar = addCharacteristic(service, STATUS_UUID,
                                  BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
   schedulesChar = addCharacteristic(service, SCHEDULES_UUID,
-                                    BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_WRITE);
+                                    BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_READ_ENC |
+                                    BLECharacteristic::PROPERTY_READ_AUTHEN | BLECharacteristic::PROPERTY_WRITE);
   timeChar = addCharacteristic(service, TIME_UUID, BLECharacteristic::PROPERTY_WRITE);
   feedLogChar = addCharacteristic(service, FEEDLOG_UUID, BLECharacteristic::PROPERTY_NOTIFY);
 
@@ -894,23 +1069,33 @@ void migrateLegacyPrefs() {
   if (!legacy.begin("floyd", true)) return;  // read-only open fails when nothing was stored there
   bool hasSched = legacy.isKey("sched");
   bool hasTz = legacy.isKey("tz");
+  bool copied = true;
   if (hasSched || hasTz) {
     Preferences current;
-    current.begin("hagis", false);
+    copied = current.begin("hagis", false);
     if (hasSched && !current.isKey("sched")) {
       static uint8_t buffer[SCHEDULE_BUFFER_MAX];
       size_t length = legacy.getBytes("sched", buffer, sizeof(buffer));
-      if (length > 0) current.putBytes("sched", buffer, length);
+      copied = length > 0 && current.putBytes("sched", buffer, length) == length && copied;
     }
-    if (hasTz && !current.isKey("tz")) current.putShort("tz", legacy.getShort("tz"));
+    if (hasTz && !current.isKey("tz")) copied = current.putShort("tz", legacy.getShort("tz")) > 0 && copied;
     current.end();
   }
   legacy.end();
   if (!hasSched && !hasTz) return;
+  if (!copied) return;  // keep the old copy and try again at the next start
   legacy.begin("floyd", false);
   legacy.clear();
   legacy.end();
   Serial.println("[prefs] moved saved schedules from the old Floyd storage");
+}
+
+// Runs in the watchdog interrupt when loop() hangs. The restart that follows does not reset the GPIOs,
+// so without this the motors would run on until setup(). Registers only: flash may be unavailable here.
+extern "C" void IRAM_ATTR esp_task_wdt_isr_user_handler(void) {
+  const uint32_t enables = (1u << PIN_IMPELLER_FWD) | (1u << PIN_IMPELLER_REV) |
+                           (1u << PIN_AUGER_FWD) | (1u << PIN_AUGER_REV);
+  REG_WRITE(OPTO_INVERTED ? GPIO_OUT_W1TS_REG : GPIO_OUT_W1TC_REG, enables);
 }
 
 void setup() {
@@ -929,6 +1114,9 @@ void setup() {
   // After deep sleep the lines are still held at their off level: release them now they are set.
   for (uint8_t pin : MOTOR_PINS) gpio_hold_dis((gpio_num_t)pin);
   Serial.begin(115200);
+#if ARDUINO_USB_CDC_ON_BOOT
+  Serial.setTxTimeoutMs(10);  // an open but unread serial monitor must not hold up loop()
+#endif
   if (!ledcAttach(PIN_IMPELLER_PWM, MOTOR_PWM_HZ, MOTOR_PWM_BITS) ||
       !ledcAttach(PIN_AUGER_PWM, MOTOR_PWM_HZ, MOTOR_PWM_BITS) ||
       !ledcWrite(PIN_IMPELLER_PWM, pinDutyFor(0, IMPELLER_MAX_PERCENT)) ||
@@ -943,6 +1131,10 @@ void setup() {
 
   delay(200);
   Serial.println("\nFeedFrendz HAGIS Mk. I (ESP32-S3 SuperMini)");
+  // A button that is already LOW at start (held, stuck or wet) must be released before it can feed.
+  buttonA.pressed = buttonA.lastReading = digitalRead(PIN_BUTTON_A) == LOW;
+  forgetHoldPending = buttonA.pressed;
+  forgetHoldFrom = millis();
   esp_sleep_wakeup_cause_t wake = esp_sleep_get_wakeup_cause();
   if (wake == ESP_SLEEP_WAKEUP_EXT0) {
     // The press that woke the feeder only wakes it: treat it as already seen so it does not feed.
@@ -960,13 +1152,22 @@ void setup() {
   prefs.begin("hagis", false);
   tzOffsetMinutes = prefs.getShort("tz", TZ_OFFSET_MINUTES_DEFAULT);
   loadSchedulesFromFlash();
+  loadAttemptedMinutes();
   setupBle();
+  enableLoopWDT();
 }
 
 void loop() {
   CommandBuffer command;
   while (xQueueReceive(commandQueue, &command, 0) == pdTRUE) handleCommand(command.json);
+  if (commandOverflow) {  // after the queue, so a waiting start cannot run after this stop
+    commandOverflow = false;
+    stopAll("Stopped: too many commands at once");
+    sendError("Too many commands at once. The feeder stopped.");
+  }
 
+  updateForgetHold();
+  updateBleTrust();
   updateButtons();
   updateSequence();
   updateRamps();
@@ -993,7 +1194,7 @@ void loop() {
     BLEDevice::startAdvertising();
     Serial.println("[ble] disconnected, advertising again");
   }
-  if (telemetryDirty || (bleConnected && millis() - lastTelemetryAt >= telemetryIntervalMs)) {
+  if (telemetryDirty || (bleTrusted && millis() - lastTelemetryAt >= telemetryIntervalMs)) {
     sendTelemetry();
   }
 }

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type KeyboardEvent } from "react";
 import { WheelPicker, WheelPickerWrapper, type WheelPickerOption } from "@ncdai/react-wheel-picker";
 import "@ncdai/react-wheel-picker/style.css";
 import { DURATION_MAX_S, DURATION_MIN_S, formatMmSs, spokenDuration } from "./feed-duration";
@@ -34,9 +34,37 @@ export function DurationWheel({
   step = 1,
 }: DurationWheelProps) {
   const options = useMemo(() => buildOptions(min, max, step), [min, max, step]);
+
+  // The library's focusable element has no role, name or value, so give it a spinbutton's.
+  function describeWheel(root: HTMLDivElement | null): void {
+    const wheel = root?.querySelector("[data-rwp]");
+    if (!wheel) return;
+    const attributes = {
+      role: "spinbutton",
+      "aria-labelledby": labelId,
+      "aria-valuemin": String(min),
+      "aria-valuemax": String(max),
+      "aria-valuenow": String(value),
+      "aria-valuetext": spokenDuration(value),
+    };
+    for (const [name, text] of Object.entries(attributes)) wheel.setAttribute(name, text);
+    for (const list of wheel.children) list.setAttribute("aria-hidden", "true");
+  }
+
+  // A spinbutton's Up arrow adds; the library's goes to the option above, which is smaller.
+  function handleKey(event: KeyboardEvent): void {
+    const next = { ArrowUp: value + step, ArrowDown: value - step, Home: min, End: max }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onChange(Math.min(max, Math.max(min, next)));
+  }
+
   return (
     <div
       className="duration-wheel"
+      ref={describeWheel}
+      onKeyDownCapture={handleKey}
       role="group"
       aria-labelledby={labelId}
       inert={disabled}
@@ -57,8 +85,6 @@ export function DurationWheel({
           }}
         />
       </WheelPickerWrapper>
-      {/* The library has no ARIA of its own; announce the value here. */}
-      <output className="sr-only" aria-live="polite">{spokenDuration(value)}</output>
     </div>
   );
 }

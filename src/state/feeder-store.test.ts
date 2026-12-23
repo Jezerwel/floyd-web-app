@@ -229,7 +229,7 @@ describe("FeederStore", () => {
       throw new Error("command rejected");
     };
     expect(await store.stopFeed()).toBe(false);
-    expect(store.getSnapshot().lastCommandError).toBe("command rejected");
+    expect(store.getSnapshot().lastCommandError).toBe("Stop didn’t reach the feeder. Press Stop again.");
   });
 
   it("syncs valid schedules and rejects invalid lists before transport writes", async () => {

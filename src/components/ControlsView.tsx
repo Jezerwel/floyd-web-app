@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useSecondsLeft } from "@/hooks/use-seconds-left";
 import { useFeederSnapshot, useFeederStore } from "@/state/feeder-context";
 import {
@@ -9,6 +9,7 @@ import {
   type IntermittentPreset,
 } from "@/storage/local-storage";
 import { DurationWheel } from "./DurationWheel";
+import { isRunning, motorLabel } from "./feed-status";
 import {
   FEED_AUGER_SPEED,
   FEED_POST_SPIN_MS,
@@ -26,17 +27,6 @@ const PWM_SCALE = 10.23;
 
 type FeedMode = "intermittent" | "manual";
 
-function motorLabel(motorState: string | undefined): string {
-  const labels: Record<string, string> = {
-    pre_spin: "Getting ready",
-    feeding: "Feeding",
-    post_spin: "Finishing up",
-    resting: "Resting",
-    jam_clear: "Unclogging",
-  };
-  return labels[motorState ?? ""] ?? "Idle";
-}
-
 function presetLabel(preset: IntermittentPreset): string {
   return `${formatDuration(preset.feedSeconds)} feed · ${formatDuration(preset.restSeconds)} rest · ${preset.speed}%`;
 }
@@ -44,6 +34,7 @@ function presetLabel(preset: IntermittentPreset): string {
 export function ControlsView() {
   const snapshot = useFeederSnapshot();
   const store = useFeederStore();
+  const presetsHeadingRef = useRef<HTMLHeadingElement>(null);
   const [selectedMode, setSelectedMode] = useState<FeedMode>("intermittent");
   const [feedSpeed, setFeedSpeed] = useState(100);
   const [feedSeconds, setFeedSeconds] = useState(3);
@@ -51,7 +42,7 @@ export function ControlsView() {
   const [presets, setPresets] = useState(() => loadIntermittentPresets(getBrowserStorage()));
   const { motorState, intermittent, phaseEndsAt } = snapshot.deviceData;
   // Once disconnected the motor state is unknown (an intermittent loop may still run on the feeder).
-  const isFeeding = snapshot.isConnected && motorState !== undefined && motorState !== "idle";
+  const isFeeding = isRunning(snapshot);
   // A loop that is already running (for example after a reconnect) always shows its own tab.
   const mode: FeedMode = isFeeding && intermittent ? "intermittent" : selectedMode;
   const disabled = !snapshot.isConnected || isFeeding;
@@ -91,13 +82,19 @@ export function ControlsView() {
     setFeedSpeed(preset.speed);
   }
 
-  let status: ReactNode = null;
-  if (isFeeding) {
-    const label = motorLabel(motorState);
+  /** Above the dial in a fixed-height slot, so the Stop button never moves when a feed starts or fails. */
+  function feedStatus(idleText: string): ReactNode {
+    if (snapshot.lastCommandError) {
+      return (
+        <StatusBanner tone="error" onDismiss={() => store.clearCommandError()}>{snapshot.lastCommandError}</StatusBanner>
+      );
+    }
+    if (!isFeeding) return <p className="muted-copy">{idleText}</p>;
     const countdown = secondsLeft === null ? "…" : motorState === "resting"
       ? ` · next feed in ${formatMmSs(secondsLeft)}`
       : ` · ${formatMmSs(secondsLeft)} left`;
-    status = <StatusBanner tone="info">{label}{countdown}</StatusBanner>;
+    // The shell announces the phase; reading the countdown out every second would drown everything else.
+    return <StatusBanner tone="info" quiet>{motorLabel(motorState)}{countdown}</StatusBanner>;
   }
 
   const dial = (
@@ -112,6 +109,8 @@ export function ControlsView() {
             type="button"
             className={isFeeding ? "feed-button feed-button--stop" : "feed-button"}
             onClick={isFeeding ? () => void store.stopFeed() : sendFeed}
+            // A held Enter key repeats the click; it may stop a feed, but never start another.
+            onKeyDown={(event) => { if (event.repeat && !isFeeding) event.preventDefault(); }}
             disabled={!snapshot.isConnected}
           >
             <span className="feed-button-value" aria-hidden="true">
@@ -133,8 +132,6 @@ export function ControlsView() {
 
   return (
     <div className="view-stack">
-      {status}
-
       <div className="mode-switch" role="group" aria-label="Feeding mode">
         {(["intermittent", "manual"] as const).map((option) => (
           <button
@@ -153,7 +150,9 @@ export function ControlsView() {
       {mode === "intermittent" ? (
         <section className="panel control-panel" aria-labelledby="intermittent-heading">
           <h2 id="intermittent-heading" className="sr-only">Intermittent</h2>
-          <p className="muted-copy">Feeds, rests, and repeats until you press Stop here or the button on the feeder.</p>
+          <div className="feed-status">
+            {feedStatus("Feeds, rests, and repeats until you press Stop here or the button on the feeder.")}
+          </div>
           <div className="control-grid">
             {dial}
             <div className="wheel-pair">
@@ -175,12 +174,12 @@ export function ControlsView() {
 
           <div className="presets" aria-labelledby="presets-heading">
             <div className="presets-heading">
-              <h3 id="presets-heading">Saved settings</h3>
+              <h3 id="presets-heading" ref={presetsHeadingRef} tabIndex={-1}>Saved settings</h3>
               <button
                 type="button"
                 className="button button--quiet button--small"
                 onClick={savePreset}
-                disabled={currentIsSaved}
+                aria-disabled={currentIsSaved || undefined}
               >
                 {currentIsSaved ? "Saved" : "Save current"}
               </button>
@@ -203,7 +202,10 @@ export function ControlsView() {
                       type="button"
                       className="preset-delete"
                       aria-label={`Delete ${presetLabel(preset)}`}
-                      onClick={() => updatePresets(presets.filter((item) => item.id !== preset.id))}
+                      onClick={() => {
+                        updatePresets(presets.filter((item) => item.id !== preset.id));
+                        presetsHeadingRef.current?.focus(); // this button is gone
+                      }}
                     >
                       ×
                     </button>
@@ -216,7 +218,7 @@ export function ControlsView() {
       ) : (
         <section className="panel control-panel" aria-labelledby="manual-heading">
           <h2 id="manual-heading" className="sr-only">Manual</h2>
-          <p className="muted-copy">Feeds once for the set time.</p>
+          <div className="feed-status">{feedStatus("Feeds once for the set time.")}</div>
           <div className="control-grid">
             {dial}
             {feedTimeWheel}

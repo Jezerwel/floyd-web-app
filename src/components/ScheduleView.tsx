@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import {
   daysStringToFlags,
+  findScheduleConflict,
   flagsToDaysString,
   formatTimeDisplay,
   validateSchedule,
@@ -22,6 +23,22 @@ interface ScheduleForm {
   enabled: boolean;
 }
 
+const ERROR_FIELDS = [
+  { field: "label", inputId: "schedule-label", matches: (error: string) => error.startsWith("Label") },
+  { field: "time", inputId: "schedule-time", matches: (error: string) => error.startsWith("Time") },
+  { field: "days", inputId: "schedule-day-0", matches: (error: string) => error.startsWith("Select at least") },
+] as const;
+
+type ErrorField = (typeof ERROR_FIELDS)[number]["field"];
+
+function errorField(error: string): (typeof ERROR_FIELDS)[number] | undefined {
+  return ERROR_FIELDS.find((item) => item.matches(error));
+}
+
+function conflictMessage(conflict: Schedule): string {
+  return `Time overlaps with “${conflict.label}”. The feeder runs one feed at a time and would skip one of them.`;
+}
+
 const emptyForm: ScheduleForm = {
   label: "",
   time: "08:00",
@@ -41,18 +58,37 @@ function ScheduleEditor({ snapshot }: { snapshot: FeederSnapshot }) {
   const [draft, setDraft] = useState<{ id: string; isNew: boolean } | null>(null);
   const [form, setForm] = useState<ScheduleForm>(emptyForm);
   const [errors, setErrors] = useState<string[]>([]);
+  const [conflictError, setConflictError] = useState<string | null>(null);
+  const listHeadingRef = useRef<HTMLHeadingElement>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const saving = snapshot.scheduleState === "saving";
   const loading = snapshot.scheduleState === "loading" || snapshot.scheduleState === "unloaded";
   const canEdit = snapshot.isConnected && snapshot.scheduleState === "ready" && !snapshot.clockSyncPending;
 
+  function describedBy(field: ErrorField): string | undefined {
+    return errors.some((error) => errorField(error)?.field === field) ? `schedule-error-${field}` : undefined;
+  }
+
+  function showErrors(next: string[]): void {
+    setErrors(next);
+    const first = ERROR_FIELDS.find((item) => next.some(item.matches));
+    if (first) document.getElementById(first.inputId)?.focus();
+  }
+
+  function clearListErrors(): void {
+    setConflictError(null);
+    store.clearScheduleError();
+  }
+
   function openAdd(): void {
+    clearListErrors();
     setDraft({ id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`, isNew: true });
     setForm(emptyForm);
     setErrors([]);
   }
 
   function openEdit(schedule: Schedule): void {
+    clearListErrors();
     setDraft({ id: schedule.id, isNew: false });
     setForm({
       label: schedule.label,
@@ -69,6 +105,7 @@ function ScheduleEditor({ snapshot }: { snapshot: FeederSnapshot }) {
     dialogRef.current?.close?.();
     setDraft(null);
     setErrors([]);
+    store.clearScheduleError();
   }
 
   function toggleDay(index: number): void {
@@ -99,7 +136,12 @@ function ScheduleEditor({ snapshot }: { snapshot: FeederSnapshot }) {
     };
     const validationErrors = validateSchedule(schedule);
     if (validationErrors.length > 0) {
-      setErrors(validationErrors);
+      showErrors(validationErrors);
+      return;
+    }
+    const conflict = findScheduleConflict(schedule, snapshot.schedules);
+    if (conflict) {
+      showErrors([conflictMessage(conflict)]);
       return;
     }
 
@@ -111,25 +153,30 @@ function ScheduleEditor({ snapshot }: { snapshot: FeederSnapshot }) {
   }
 
   async function toggleEnabled(schedule: Schedule): Promise<void> {
-    await store.publishScheduleSync(
-      snapshot.schedules.map((item) =>
-        item.id === schedule.id ? { ...item, enabled: !item.enabled } : item,
-      ),
-    );
+    if (!canEdit) return;
+    const toggled = { ...schedule, enabled: !schedule.enabled };
+    const conflict = findScheduleConflict(toggled, snapshot.schedules);
+    setConflictError(conflict ? conflictMessage(conflict) : null);
+    if (conflict) return;
+    await store.publishScheduleSync(snapshot.schedules.map((item) => (item.id === schedule.id ? toggled : item)));
   }
 
   async function deleteSchedule(schedule: Schedule): Promise<void> {
     const ok = await store.publishScheduleSync(snapshot.schedules.filter((item) => item.id !== schedule.id));
-    if (ok) setDeleteId(null);
+    if (!ok) return;
+    setDeleteId(null);
+    listHeadingRef.current?.focus(); // the row and its buttons are gone
   }
 
   return (
     <div className="view-stack">
-      {snapshot.isConnected && !snapshot.clockSynced ? (
+      {snapshot.isConnected && (!snapshot.clockSynced || snapshot.clockError) ? (
         <StatusBanner tone="warning">
           {snapshot.clockSyncPending
             ? "Syncing the feeder clock…"
-            : "The feeder clock is not confirmed. Scheduled feeds may not run."}
+            : snapshot.clockSynced
+              ? "The feeder clock could not be updated. Scheduled feeds may run at the wrong time."
+              : "The feeder clock is not confirmed. Scheduled feeds may not run."}
           {snapshot.clockError ? <p>{snapshot.clockError}</p> : null}
           <button
             type="button"
@@ -151,10 +198,13 @@ function ScheduleEditor({ snapshot }: { snapshot: FeederSnapshot }) {
           ) : null}
         </StatusBanner>
       ) : null}
+      {conflictError ? (
+        <StatusBanner tone="error" onDismiss={() => setConflictError(null)}>{conflictError}</StatusBanner>
+      ) : null}
       <section className="panel" aria-labelledby="schedule-list-heading">
         <div className="panel-heading">
           <div>
-            <h2 id="schedule-list-heading">Feeding schedule</h2>
+            <h2 id="schedule-list-heading" ref={listHeadingRef} tabIndex={-1}>Feeding schedule</h2>
             <p className="panel-subtitle">Stored on the feeder, up to 10</p>
           </div>
           <button type="button" className="button button--primary" onClick={openAdd} disabled={!canEdit}>Add schedule</button>
@@ -197,7 +247,9 @@ function ScheduleEditor({ snapshot }: { snapshot: FeederSnapshot }) {
                       <input
                         type="checkbox"
                         checked={schedule.enabled}
-                        disabled={!canEdit}
+                        aria-label={`Enabled, ${schedule.label}`}
+                        disabled={!canEdit && !saving}
+                        aria-disabled={saving || undefined} // keeps the focus here while it saves
                         onChange={() => void toggleEnabled(schedule)}
                       />
                       <span>Enabled</span>
@@ -207,8 +259,19 @@ function ScheduleEditor({ snapshot }: { snapshot: FeederSnapshot }) {
                     </button>
                     {deleteId === schedule.id ? (
                       <>
-                        <button type="button" className="button button--danger" onClick={() => void deleteSchedule(schedule)} disabled={!canEdit}>Confirm delete</button>
-                        <button type="button" className="button button--quiet" onClick={() => setDeleteId(null)}>Cancel</button>
+                        <button type="button" className="button button--danger" onClick={() => void deleteSchedule(schedule)} aria-label={`Confirm delete ${schedule.label}`} disabled={!canEdit}>Confirm delete</button>
+                        {/* Focus Cancel, not Confirm: a held Enter key must not delete. */}
+                        <button
+                          type="button"
+                          className="button button--quiet"
+                          autoFocus
+                          onClick={(event) => {
+                            event.currentTarget.parentElement?.querySelector("button")?.focus(); // Edit
+                            setDeleteId(null);
+                          }}
+                        >
+                          Cancel
+                        </button>
                       </>
                     ) : (
                       <button type="button" className="button button--quiet button--danger-text" onClick={() => setDeleteId(schedule.id)} aria-label={`Delete ${schedule.label}`} disabled={!canEdit}>
@@ -231,6 +294,7 @@ function ScheduleEditor({ snapshot }: { snapshot: FeederSnapshot }) {
             if (!dialog || dialog.open) return;
             if (dialog.showModal) dialog.showModal();
             else dialog.setAttribute("open", "");
+            document.getElementById("schedule-label")?.focus(); // showModal() picks the Close button
           }}
           aria-labelledby="schedule-dialog-title"
           onCancel={(event) => { event.preventDefault(); closeDialog(); }}
@@ -251,8 +315,11 @@ function ScheduleEditor({ snapshot }: { snapshot: FeederSnapshot }) {
               </StatusBanner>
             ) : null}
             {errors.length > 0 ? (
-              <div className="form-errors" role="alert" id="schedule-errors">
-                {errors.map((error) => <p key={error}>{error}</p>)}
+              <div className="form-errors" role="alert">
+                {errors.map((error) => {
+                  const field = errorField(error)?.field;
+                  return <p key={error} id={field && `schedule-error-${field}`}>{error}</p>;
+                })}
               </div>
             ) : null}
             <label className="field" htmlFor="schedule-label">
@@ -261,12 +328,11 @@ function ScheduleEditor({ snapshot }: { snapshot: FeederSnapshot }) {
                 id="schedule-label"
                 name="label"
                 type="text"
-                autoFocus
                 disabled={saving}
                 value={form.label}
                 onChange={(event) => setForm((current) => ({ ...current, label: event.target.value }))}
                 aria-invalid={errors.some((error) => error === "Label is required.")}
-                aria-describedby={errors.length > 0 ? "schedule-errors" : undefined}
+                aria-describedby={describedBy("label")}
               />
             </label>
             <label className="field" htmlFor="schedule-time">
@@ -278,16 +344,17 @@ function ScheduleEditor({ snapshot }: { snapshot: FeederSnapshot }) {
                 disabled={saving}
                 value={form.time}
                 onChange={(event) => setForm((current) => ({ ...current, time: event.target.value }))}
-                aria-invalid={errors.some((error) => error.startsWith("Time must"))}
-                aria-describedby={errors.length > 0 ? "schedule-errors" : undefined}
+                aria-invalid={errors.some((error) => error.startsWith("Time"))}
+                aria-describedby={describedBy("time")}
               />
             </label>
-            <fieldset className="field weekday-fieldset" disabled={saving}>
+            <fieldset className="field weekday-fieldset" disabled={saving} aria-describedby={describedBy("days")}>
               <legend>Days</legend>
               <div className="day-checkboxes">
                 {DAY_LABELS.map((day, index) => (
                   <label className="day-chip" key={day}>
                     <input
+                      id={`schedule-day-${index}`}
                       type="checkbox"
                       aria-label={day}
                       checked={daysStringToFlags(form.daysOfWeek)[index]}

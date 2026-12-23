@@ -49,6 +49,8 @@ type CharacteristicUuid = (typeof CHARACTERISTIC_UUIDS)[number];
 
 type Listener<T> = (value: T) => void;
 const SCHEDULE_CONFIRMATION_TIMEOUT_MS = 5_000;
+// GATT connect plus service setup. The device chooser is not timed: the user may take a while.
+const CONNECT_TIMEOUT_MS = 15_000;
 
 export interface WebBluetoothTransportOptions {
   bluetooth?: BluetoothApiLike;
@@ -120,6 +122,10 @@ export class WebBluetoothTransport implements FeederTransport {
   private device: BluetoothDeviceLike | null = null;
   private manuallyDisconnecting = false;
   private finishScheduleWrite: Listener<TransportError | null> | null = null;
+  /** Changes whenever the connection is cleared, so late results of an old one are dropped. */
+  private session = 0;
+  private opening = false;
+  private gattQueue: Promise<void> = Promise.resolve();
 
   constructor(options: WebBluetoothTransportOptions = {}) {
     this.bluetooth = options.bluetooth ?? browserBluetooth();
@@ -134,27 +140,57 @@ export class WebBluetoothTransport implements FeederTransport {
 
     try {
       const device = await this.selectDevice(options);
-      const gatt = device.gatt;
-      if (!gatt) {
-        throw new TransportError("connection_failed", "The selected device has no GATT server.");
-      }
       this.device = device;
-      const server = gatt.connect ? await gatt.connect() : gatt;
-      const service = await server.getPrimaryService(HAGIS_BLE_SERVICE);
-      const characteristics: Partial<Record<CharacteristicUuid, BluetoothCharacteristicLike>> = {};
-      for (const uuid of CHARACTERISTIC_UUIDS) {
-        characteristics[uuid] = await service.getCharacteristic(uuid);
+      this.opening = true;
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          this.openConnection(device),
+          new Promise<never>((_, reject) => {
+            timeout = setTimeout(
+              () => reject(new TransportError("timeout", "The feeder did not answer. Move closer, then try again.")),
+              CONNECT_TIMEOUT_MS,
+            );
+          }),
+        ]);
+      } finally {
+        clearTimeout(timeout);
+        this.opening = false;
       }
-
-      this.characteristics = characteristics;
-      this.deviceName = device.name ?? null;
-      this.chipId = chipIdFromDeviceName(this.deviceName);
-      this.attachDeviceDisconnect(device);
-      await this.attachNotifications();
     } catch (error) {
       await this.clearConnection(true, preserveDevice);
       throw normalizeTransportError(error);
     }
+  }
+
+  private async openConnection(device: BluetoothDeviceLike): Promise<void> {
+    const session = this.session;
+    const requireCurrent = (): void => {
+      if (session !== this.session) throw new TransportError("not_connected", "The connection was cancelled.");
+    };
+    const gatt = device.gatt;
+    if (!gatt) {
+      throw new TransportError("connection_failed", "The selected device has no GATT server.");
+    }
+    const server = gatt.connect ? await gatt.connect() : gatt;
+    if (session !== this.session && (this.device !== device || !this.opening)) {
+      // Connected after we gave up. Let go, or the feeder stays connected to nobody and never sleeps.
+      await gatt.disconnect?.();
+    }
+    requireCurrent();
+    const service = await server.getPrimaryService(HAGIS_BLE_SERVICE);
+    const characteristics: Partial<Record<CharacteristicUuid, BluetoothCharacteristicLike>> = {};
+    for (const uuid of CHARACTERISTIC_UUIDS) {
+      characteristics[uuid] = await service.getCharacteristic(uuid);
+    }
+    requireCurrent();
+
+    this.characteristics = characteristics;
+    this.deviceName = device.name ?? null;
+    this.chipId = chipIdFromDeviceName(this.deviceName);
+    this.attachDeviceDisconnect(device);
+    await this.attachNotifications();
+    requireCurrent();
   }
 
   async disconnect(): Promise<void> {
@@ -180,7 +216,7 @@ export class WebBluetoothTransport implements FeederTransport {
     const characteristic = this.requireCharacteristic(HAGIS_BLE_COMMAND);
     try {
       const bytes = new TextEncoder().encode(JSON.stringify(payload));
-      await characteristic.writeValueWithResponse(toArrayBuffer(bytes));
+      await this.enqueue(() => characteristic.writeValueWithResponse(toArrayBuffer(bytes)));
     } catch (error) {
       throw normalizeTransportError(error, "connection_failed");
     }
@@ -189,9 +225,9 @@ export class WebBluetoothTransport implements FeederTransport {
   async syncTime(seconds: number, utcOffsetMinutes?: number): Promise<void> {
     const characteristic = this.requireCharacteristic(HAGIS_BLE_TIME);
     try {
-      await characteristic.writeValueWithResponse(
+      await this.enqueue(() => characteristic.writeValueWithResponse(
         toArrayBuffer(encodeTimeSync(seconds, utcOffsetMinutes)),
-      );
+      ));
     } catch (error) {
       throw normalizeTransportError(error, "connection_failed");
     }
@@ -200,7 +236,9 @@ export class WebBluetoothTransport implements FeederTransport {
   async readSchedules(): Promise<Schedule[]> {
     const characteristic = this.requireCharacteristic(HAGIS_BLE_SCHEDULES);
     try {
-      const parsed = decodeUtf8Json(await readScheduleBytes(characteristic));
+      const parsed = decodeUtf8Json(
+        await readScheduleBytes(() => this.enqueue(() => characteristic.readValue())),
+      );
       if (!Array.isArray(parsed) || !parsed.every(isScheduleShape)) {
         throw new TransportError(
           "invalid_response",
@@ -233,7 +271,7 @@ export class WebBluetoothTransport implements FeederTransport {
         if (this.finishScheduleWrite !== finish) {
           throw new TransportError("not_connected", "Connection lost while saving schedules.");
         }
-        await characteristic.writeValueWithResponse(toArrayBuffer(chunk));
+        await this.enqueue(() => characteristic.writeValueWithResponse(toArrayBuffer(chunk)));
       }
       timeout = setTimeout(
         () => finish(new TransportError("timeout", "The feeder did not confirm the schedule save.")),
@@ -255,6 +293,20 @@ export class WebBluetoothTransport implements FeederTransport {
       clearTimeout(timeout);
       if (this.finishScheduleWrite === finish) this.finishScheduleWrite = null;
     }
+  }
+
+  /**
+   * Browsers refuse a GATT operation while another one runs, so run them one at a time, in order.
+   * Order matters: a Stop must reach the feeder after the Start the user pressed before it.
+   */
+  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const session = this.session;
+    const result = this.gattQueue.then(() => {
+      if (session !== this.session) throw new TransportError("not_connected", "The feeder is not connected.");
+      return operation();
+    });
+    this.gattQueue = result.then(() => undefined, () => undefined);
+    return result;
   }
 
   private requireSupport(): void {
@@ -351,6 +403,8 @@ export class WebBluetoothTransport implements FeederTransport {
   private async clearConnection(disconnectGatt: boolean, preserveDevice = false): Promise<void> {
     this.finishScheduleWrite?.(new TransportError("not_connected", "Connection lost while saving schedules."));
     this.finishScheduleWrite = null;
+    this.session += 1;
+    this.gattQueue = Promise.resolve();
     const device = this.device;
     if (device) {
       device.removeEventListener("gattserverdisconnected", this.handleDeviceDisconnect);
@@ -361,9 +415,10 @@ export class WebBluetoothTransport implements FeederTransport {
     this.characteristicListeners.clear();
     this.characteristics = {};
     if (!preserveDevice) this.device = null;
-    if (disconnectGatt && device?.gatt?.connected) {
+    if (disconnectGatt) {
       try {
-        await device.gatt.disconnect?.();
+        // Also when not connected yet: this cancels a connect that is still pending.
+        await device?.gatt?.disconnect?.();
       } catch {
         // A manual disconnect is complete even when the browser rejects the GATT call.
       }
@@ -382,8 +437,8 @@ function dataViewBytes(value: DataView): Uint8Array {
  * a BLE attribute holds at most 512 bytes. Firmware that returns the raw JSON list
  * (first byte "[") is still accepted.
  */
-async function readScheduleBytes(characteristic: BluetoothCharacteristicLike): Promise<Uint8Array> {
-  const first = dataViewBytes(await characteristic.readValue());
+async function readScheduleBytes(readValue: () => Promise<DataView>): Promise<Uint8Array> {
+  const first = dataViewBytes(await readValue());
   if (first[0] === 0x5b) return first;
 
   const pages: ScheduleChunk[] = [];
@@ -399,7 +454,7 @@ async function readScheduleBytes(characteristic: BluetoothCharacteristicLike): P
       // Out-of-order page: wait for the firmware cursor to wrap to page 0.
       pages.length = 0;
     }
-    page = decodeScheduleChunk(dataViewBytes(await characteristic.readValue()));
+    page = decodeScheduleChunk(dataViewBytes(await readValue()));
   }
   throw new TransportError("invalid_response", "The feeder returned an incomplete schedule list.");
 }

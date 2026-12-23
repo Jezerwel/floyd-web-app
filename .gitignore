@@ -1,5 +1,6 @@
 node_modules/
 dist/
+firmware/test/build/
 .vite/
 coverage/
 playwright-report/

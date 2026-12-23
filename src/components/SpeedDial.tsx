@@ -1,5 +1,6 @@
 import CircularSlider from "@fiojs/react-circular-slider";
 import type { ReactNode } from "react";
+import { FEED_SPEED_MAX, FEED_SPEED_MIN } from "./feed-duration";
 
 interface SpeedDialProps {
   value: number;
@@ -14,7 +15,7 @@ const NAVY = "#1b1464";
 const NAVY_MID = "#1053a4";
 const CYAN = "#00b7ff";
 
-/** Gauge-style dial for feed speed (impeller), 0–100 %, over a 270° arc, with a control in its centre. */
+/** Gauge-style dial for feed speed (impeller), 10–100 %, over a 270° arc, with a control in its centre. */
 export function SpeedDial({ value, disabled, onChange, center }: SpeedDialProps) {
   return (
     <div className="speed-dial">
@@ -22,9 +23,9 @@ export function SpeedDial({ value, disabled, onChange, center }: SpeedDialProps)
       <div className="speed-dial-arc" inert={disabled} aria-disabled={disabled || undefined}>
       <CircularSlider
         width={SIZE}
-        min={0}
-        max={100}
-        dataIndex={value}
+        min={FEED_SPEED_MIN}
+        max={FEED_SPEED_MAX}
+        dataIndex={value - FEED_SPEED_MIN} // a position counted from min, not a value
         arcStart={225}
         arcEnd={135}
         trackDraggable

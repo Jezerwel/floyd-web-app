@@ -3,6 +3,8 @@ import {
   clampSeconds,
   DURATION_MAX_S,
   DURATION_MIN_S,
+  FEED_SPEED_MAX,
+  FEED_SPEED_MIN,
   REST_MAX_S,
   REST_MIN_S,
   REST_STEP_S,
@@ -44,7 +46,7 @@ export interface IntermittentPreset {
   id: string;
   feedSeconds: number;
   restSeconds: number;
-  /** Feed speed, 0–100 %. */
+  /** Feed speed, 10–100 %. */
   speed: number;
 }
 
@@ -57,8 +59,13 @@ const emptyStorage: StorageLike = {
 };
 
 export function getBrowserStorage(): StorageLike {
-  if (typeof localStorage === "undefined") return emptyStorage;
-  return localStorage;
+  try {
+    // Reading `localStorage` itself throws when the browser blocks site data.
+    if (typeof localStorage === "undefined") return emptyStorage;
+    return localStorage;
+  } catch {
+    return emptyStorage;
+  }
 }
 
 function isFeedLogEntry(value: unknown): value is FeedLogEntry {
@@ -111,7 +118,7 @@ function toPreset(value: unknown): IntermittentPreset | null {
     id: entry.id,
     feedSeconds: clampSeconds(entry.feedSeconds, DURATION_MIN_S, DURATION_MAX_S),
     restSeconds: clampSeconds(entry.restSeconds, REST_MIN_S, REST_MAX_S, REST_STEP_S),
-    speed: clampSeconds(entry.speed, 0, 100),
+    speed: clampSeconds(entry.speed, FEED_SPEED_MIN, FEED_SPEED_MAX),
   };
 }
 

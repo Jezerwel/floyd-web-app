@@ -1,6 +1,8 @@
 import type { PropsWithChildren } from "react";
 import { navigate, useHashRoute, type AppRoute } from "@/hooks/use-hash-route";
+import { useFeederSnapshot, useFeederStore } from "@/state/feeder-context";
 import { ConnectionPanel } from "./ConnectionPanel";
+import { feedAnnouncement, isRunning, motorLabel } from "./feed-status";
 import { NavIcon } from "./NavIcon";
 
 const NAV_ITEMS: readonly { route: AppRoute; label: string }[] = [
@@ -12,6 +14,10 @@ const NAV_ITEMS: readonly { route: AppRoute; label: string }[] = [
 
 export function AppShell({ children }: PropsWithChildren) {
   const route = useHashRoute();
+  const snapshot = useFeederSnapshot();
+  const store = useFeederStore();
+  // Controls has its own Stop button and error text beside it.
+  const showFeedBar = route !== "controls" && isRunning(snapshot);
   const label = NAV_ITEMS.find((item) => item.route === route)?.label ?? "Dashboard";
 
   return (
@@ -56,8 +62,18 @@ export function AppShell({ children }: PropsWithChildren) {
           <img className="page-logo" src="/icon-192.svg" alt="" width="36" height="36" />
           <h1 id="main-content" className="page-title" tabIndex={-1}>{label}</h1>
         </div>
-        <ConnectionPanel />
+        <p className="sr-only" role="status">{feedAnnouncement(snapshot)}</p>
+        <ConnectionPanel showCommandError={route !== "controls" && !showFeedBar} />
         {children}
+        {showFeedBar ? (
+          <section className="feed-bar" aria-label="Running feed">
+            <span role={snapshot.lastCommandError ? "alert" : undefined}>
+              {snapshot.lastCommandError ?? motorLabel(snapshot.deviceData.motorState)}
+            </span>
+            {/* Only ever stops: it goes away when the feeder is idle, it never turns into Feed. */}
+            <button type="button" className="button button--danger" onClick={() => void store.stopFeed()}>Stop</button>
+          </section>
+        ) : null}
       </main>
     </div>
   );

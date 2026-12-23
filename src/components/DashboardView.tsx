@@ -1,21 +1,10 @@
 import type { MotorDirection } from "@/protocol";
 import { useFeederSnapshot, useFeederStore } from "@/state/feeder-context";
+import { isRunning, motorLabel } from "./feed-status";
 import { MetricCard } from "./MetricCard";
 import { StatusBanner } from "./StatusBanner";
 
 const PWM_MAX = 1023;
-
-function motorLabel(state: string | undefined): string {
-  const labels: Record<string, string> = {
-    idle: "Idle",
-    pre_spin: "Getting ready",
-    feeding: "Feeding",
-    post_spin: "Finishing up",
-    resting: "Resting",
-    jam_clear: "Unclogging",
-  };
-  return labels[state ?? "idle"] ?? "Idle";
-}
 
 const DIRECTION_LABELS: Record<MotorDirection, string> = {
   forward: "Forward",
@@ -35,7 +24,7 @@ export function DashboardView() {
   const snapshot = useFeederSnapshot();
   const store = useFeederStore();
   const data = snapshot.isConnected ? snapshot.deviceData : {};
-  const activeMotor = data.motorState !== undefined && data.motorState !== "idle";
+  const activeMotor = isRunning(snapshot);
   const motors = [
     { name: "Auger", direction: data.augerDirection, speed: data.augerSpeed },
     { name: "Impeller", direction: data.impellerDirection, speed: data.impellerSpeed },
@@ -97,7 +86,7 @@ export function DashboardView() {
           {snapshot.feedLogs.length > 3 ? <a className="inline-link" href="#logs">All feeds</a> : null}
         </div>
         {snapshot.feedLogs.length === 0 ? (
-          <div className="empty-state"><strong>No feeds yet</strong><span>Completed feeds appear here.</span></div>
+          <div className="empty-state"><strong>No feeds yet</strong><span>Feeds that end while the app is connected appear here.</span></div>
         ) : (
           <ul className="row-list">
             {snapshot.feedLogs.slice(0, 3).map((feed) => (

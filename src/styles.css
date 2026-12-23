@@ -16,6 +16,7 @@
   --muted: #565b7c;
   --line: #e1e8f3;
   --line-strong: #c5d0e4;
+  --line-input: #7a86a6; /* 3:1 on white: the border is all that shows an empty field */
   --primary: var(--navy-mid);
   --primary-soft: #e3f5ff;
   --accent: var(--cyan);
@@ -133,6 +134,8 @@ button,
 }
 
 button:disabled,
+button[aria-disabled="true"],
+input[aria-disabled="true"],
 input:disabled {
   cursor: not-allowed;
   opacity: 0.5;
@@ -758,7 +761,7 @@ input:disabled {
   width: 100%;
   min-height: 2.75rem;
   padding: 0.5rem 0.75rem;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line-input);
   border-radius: var(--radius-sm);
   background: var(--surface);
   font-size: 0.9375rem;
@@ -859,7 +862,7 @@ input:disabled {
 }
 
 .feed-button:focus-visible {
-  outline: 3px solid var(--cyan);
+  outline: 3px solid var(--focus);
   outline-offset: 4px;
 }
 
@@ -949,8 +952,36 @@ input:disabled {
   transform: scale(0.97);
 }
 
-.control-panel > .muted-copy {
+/* Tall enough for the idle text, the countdown and an error, so the dial below stays where it is. */
+.feed-status {
+  min-height: 3.25rem;
+}
+
+.feed-status > .muted-copy {
   font-size: 0.875rem;
+}
+
+/* Status and Stop on the tabs without a feed button. Last in the page, so nothing moves when it appears. */
+.feed-bar {
+  position: sticky;
+  z-index: 2;
+  bottom: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1rem;
+  padding: 0.625rem 0.625rem 0.625rem 1rem;
+  border: 1px solid var(--danger-line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.feed-bar .button {
+  min-width: 6rem;
 }
 
 .presets {
@@ -1297,6 +1328,19 @@ input:disabled {
 
 /* ------------------------------------------------------------------ phone layout */
 @media (max-width: 800px) {
+  /* Keeps a control that gets the focus above the fixed bottom navigation, and above the Stop bar. */
+  :root {
+    scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  :root:has(.feed-bar) {
+    scroll-padding-bottom: calc(10rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .feed-bar {
+    bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+  }
+
   .app-shell {
     display: block;
   }
@@ -1417,6 +1461,10 @@ input:disabled {
 }
 
 @media (max-width: 520px) {
+  .feed-status {
+    min-height: 4.5rem;
+  }
+
   .wheel-pair {
     gap: 0.5rem;
   }
@@ -1442,6 +1490,17 @@ input:disabled {
   .field input[type="time"],
   .field input[type="number"] {
     font-size: 16px;
+  }
+}
+
+/* High-contrast mode drops backgrounds, which are all that shows these selections. */
+@media (forced-colors: active) {
+  .mode-switch-option[aria-pressed="true"],
+  .day-chip:has(input:checked),
+  .weekday--selected {
+    forced-color-adjust: none;
+    color: HighlightText;
+    background: Highlight;
   }
 }
 

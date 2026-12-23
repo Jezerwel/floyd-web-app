@@ -71,6 +71,41 @@ export function validateScheduleList(schedules: readonly Schedule[]): string[] {
   return errors;
 }
 
+const WEEK_MINUTES = 7 * 24 * 60;
+
+function weekMinutes(schedule: Schedule): number[] {
+  const [hours, minutes] = schedule.time.split(":").map(Number);
+  return daysStringToFlags(schedule.daysOfWeek)
+    .flatMap((selected, day) => (selected ? [day * 24 * 60 + hours * 60 + minutes] : []));
+}
+
+/** How long the feeder is busy with a scheduled feed, with the firmware's own limits applied. */
+function scheduledRunMs(schedule: Schedule): number {
+  return Math.min(Math.max(schedule.preSpinMs, 2_500), 10_000)
+    + Math.min(schedule.feedMs, 60_000)
+    + Math.min(schedule.postSpinMs, 10_000);
+}
+
+/**
+ * The enabled schedule that would collide with `candidate`, if any. The feeder runs one feed at a
+ * time and skips a schedule that comes due during another. Callers check only the schedule being
+ * saved or switched on, so a list that already holds a collision can still be edited out of it.
+ */
+export function findScheduleConflict(
+  candidate: Schedule,
+  schedules: readonly Schedule[],
+): Schedule | undefined {
+  if (!candidate.enabled) return undefined;
+  // The feeder checks its schedules once a second, so leave it a second to be ready.
+  const overlaps = (first: Schedule, start: number, nextStart: number): boolean => {
+    const gapMinutes = (nextStart - start + WEEK_MINUTES) % WEEK_MINUTES;
+    return scheduledRunMs(first) >= gapMinutes * 60_000 - 1_000;
+  };
+  return schedules.find((other) =>
+    other.id !== candidate.id && other.enabled && weekMinutes(candidate).some((a) =>
+      weekMinutes(other).some((b) => overlaps(candidate, a, b) || overlaps(other, b, a))));
+}
+
 export function daysStringToFlags(value: string): boolean[] {
   const flags = Array.from({ length: 7 }, () => false);
   for (const rawDay of value.split(",")) {

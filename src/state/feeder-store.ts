@@ -27,6 +27,8 @@ const DEFAULT_AUTO_REFRESH_INTERVAL = 10_000;
 const DEFAULT_RECONNECT_DELAY = 1_000;
 const DEFAULT_RECONNECT_ATTEMPTS = 3;
 const DEFAULT_RECONNECT_WINDOW = 30_000;
+const CLOCK_RESEND_AFTER_MS = 2_000;
+const RESTART_GUARD_MS = 1_000;
 
 export interface FeederSnapshot {
   readonly connectionState: "idle" | "scanning" | "connecting" | "connected" | "error";
@@ -46,6 +48,8 @@ export interface FeederSnapshot {
   readonly clockError: string | null;
   readonly feedLogs: FeedLogEntry[];
   readonly lastCommandError: string | null;
+  /** App clock (ms) when the connected feeder was seen going from running to idle. */
+  readonly feedEndedAt: number | null;
   readonly isAutoRefreshEnabled: boolean;
   readonly autoRefreshInterval: number;
   readonly bleRssi: number | null;
@@ -192,6 +196,7 @@ export class FeederStore {
       clockError: null,
       feedLogs: loadFeedLogs(this.storage),
       lastCommandError: null,
+      feedEndedAt: null,
       isAutoRefreshEnabled: true,
       autoRefreshInterval: DEFAULT_AUTO_REFRESH_INTERVAL,
       bleRssi: null,
@@ -224,6 +229,7 @@ export class FeederStore {
       return false;
     }
     this.stopAutoRefresh();
+    this.patch({ wasConnected: false }); // a new connection, not an automatic reconnect
     this.setConnectionState("scanning");
     try {
       await this.transport.connect({ requestDevice: true, chipId: this.snapshot.chipId });
@@ -280,11 +286,16 @@ export class FeederStore {
   }
 
   startFeed(parameters: Record<string, number>): Promise<boolean> {
+    // Feed and Stop share one button: a second tap meant for Stop must not start a new feed.
+    const { feedEndedAt } = this.snapshot;
+    if (feedEndedAt !== null && this.now() - feedEndedAt < RESTART_GUARD_MS) return Promise.resolve(false);
     return this.sendCommand("start_feed", parameters);
   }
 
-  stopFeed(): Promise<boolean> {
-    return this.sendCommand("stop_feed");
+  async stopFeed(): Promise<boolean> {
+    const sent = await this.sendCommand("stop_feed");
+    if (!sent && this.snapshot.isConnected) this.setCommandError("Stop didn’t reach the feeder. Press Stop again.");
+    return sent;
   }
 
   clearJam(speed = 768, duration = 2000): Promise<boolean> {
@@ -341,6 +352,11 @@ export class FeederStore {
     }
   }
 
+  /** Drops a refused edit's message. A transport error stays: its banner holds the Reload button. */
+  clearScheduleError(): void {
+    if (this.snapshot.scheduleState === "ready") this.patch({ scheduleError: null });
+  }
+
   setAutoRefreshEnabled(enabled: boolean): void {
     this.patch({ isAutoRefreshEnabled: enabled });
     if (enabled && this.snapshot.isConnected) this.startAutoRefresh();
@@ -380,18 +396,20 @@ export class FeederStore {
   private async sendCommand(
     action: string,
     parameters?: Record<string, unknown>,
+    /** For the automatic poll: neither clears nor replaces the message about the user's own command. */
+    background = false,
   ): Promise<boolean> {
     if (!this.snapshot.isConnected) {
       this.setCommandError("Not connected to feeder.");
       return false;
     }
     const payload: CommandEnvelope = createCommandEnvelope(action, parameters, this.now());
-    this.patch({ lastCommandError: null });
+    if (!background) this.patch({ lastCommandError: null });
     try {
       await this.transport.sendCommand(payload);
       return true;
     } catch (error) {
-      this.setCommandError(toErrorMessage(error));
+      if (!background) this.setCommandError(toErrorMessage(error));
       return false;
     }
   }
@@ -401,9 +419,15 @@ export class FeederStore {
       this.snapshot.scheduleState === "loading" || this.snapshot.scheduleState === "saving") return;
     const generation = this.connectionGeneration;
     this.patch({ clockSyncPending: true, clockError: null });
-    const now = this.now();
-    try {
+    const sendTime = async (): Promise<number> => {
+      const now = this.now();
       await this.transport.syncTime(Math.floor(now / 1000), -new Date(now).getTimezoneOffset());
+      return this.now() - now;
+    };
+    try {
+      // The first write also waits for the pairing code, so its time can be old when it arrives.
+      const elapsedMs = await sendTime();
+      if (elapsedMs > CLOCK_RESEND_AFTER_MS && generation === this.connectionGeneration) await sendTime();
     } catch (error) {
       if (generation === this.connectionGeneration) {
         this.patch({ clockError: toErrorMessage(error) });
@@ -422,6 +446,7 @@ export class FeederStore {
       clockSynced: false,
       clockSyncPending: false,
       clockError: null,
+      feedEndedAt: null,
     });
     return generation;
   }
@@ -438,6 +463,8 @@ export class FeederStore {
       isConnecting: false,
       wasConnected: true,
       chipId,
+      // Another feeder's motor state says nothing about this one; the same feeder's may still be true.
+      deviceData: chipId === this.snapshot.chipId ? this.snapshot.deviceData : {},
       deviceName: this.transport.deviceName,
       bleRssi: null,
       lastCommandError: null,
@@ -454,18 +481,22 @@ export class FeederStore {
     const data = asRecord(message.data);
     if (message.type === "sensor_data" && data) {
       const previous = this.snapshot.deviceData;
+      const motorState = asMotorState(data.motorState) ?? previous.motorState;
       this.patch({
+        feedEndedAt: this.feedEndedAtAfter(motorState),
         deviceData: {
           ...previous,
-          motorState: asMotorState(data.motorState) ?? previous.motorState ?? "idle",
+          motorState,
           augerSpeed: asPwm(data.augerSpeed) ?? previous.augerSpeed,
           impellerSpeed: asPwm(data.impellerSpeed) ?? previous.impellerSpeed,
           augerDirection: asMotorDirection(data.augerDirection) ?? previous.augerDirection,
           impellerDirection: asMotorDirection(data.impellerDirection) ?? previous.impellerDirection,
           buttonAPressed: asBoolean(data.buttonAPressed) ?? previous.buttonAPressed,
-          // Older firmware sends neither field: no loop, no countdown.
-          intermittent: asBoolean(data.intermittent) ?? false,
-          phaseEndsAt: phaseEndsAt(asFiniteNumber(data.phaseRemainingMs), this.now()),
+          // The feeder reports motors and sequence in separate messages; each updates only its own fields.
+          intermittent: asBoolean(data.intermittent) ?? previous.intermittent ?? false,
+          phaseEndsAt: data.phaseRemainingMs === undefined
+            ? previous.phaseEndsAt
+            : phaseEndsAt(asFiniteNumber(data.phaseRemainingMs), this.now()),
           lastUpdate: message.timestamp,
           esp32Connected: true,
         },
@@ -480,7 +511,7 @@ export class FeederStore {
         lastUpdate: message.timestamp,
         esp32Connected: true,
       };
-      this.patch({ deviceData: nextData });
+      this.patch({ feedEndedAt: this.feedEndedAtAfter(nextData.motorState), deviceData: nextData });
       if (data.action === "feed_complete") this.appendFeedLog(data);
       return;
     }
@@ -514,6 +545,13 @@ export class FeederStore {
       const messageText = data && typeof data.message === "string" ? data.message : "The feeder reported an error.";
       this.setCommandError(messageText);
     }
+  }
+
+  private feedEndedAtAfter(next: DeviceData["motorState"]): number | null {
+    if (next === undefined) return this.snapshot.feedEndedAt;
+    if (next !== "idle") return null;
+    const { motorState } = this.snapshot.deviceData;
+    return motorState !== undefined && motorState !== "idle" ? this.now() : this.snapshot.feedEndedAt;
   }
 
   private appendFeedLog(data: Record<string, unknown>): void {
@@ -644,7 +682,7 @@ export class FeederStore {
     this.autoRefreshTimer = setInterval(() => {
       if (this.snapshot.isConnected && !this.snapshot.clockSyncPending &&
         this.snapshot.scheduleState !== "loading" && this.snapshot.scheduleState !== "saving") {
-        void this.requestSensorData();
+        void this.sendCommand("get_sensors", undefined, true);
       }
     }, this.snapshot.autoRefreshInterval);
   }
